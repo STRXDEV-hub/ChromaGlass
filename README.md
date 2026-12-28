@@ -1,4 +1,34 @@
-# SpicyTheme
+<p align="center">
+  <a href="https://strxdev-hub.github.io/SpicyTheme-landing/">
+    <img src="assets/branding/logo.svg" width="88" height="88" alt="SpicyTheme logo">
+  </a>
+</p>
+
+<h1 align="center">SpicyTheme</h1>
+
+<p align="center">
+  <strong>Liquid Spotify for Spicetify.</strong><br>
+  Kawarp WebGL blur, Liquid Glass UI and music-reactive motion — one theme, zero CDN.
+</p>
+
+<p align="center">
+  <a href="https://strxdev-hub.github.io/SpicyTheme-landing/"><img src="https://img.shields.io/badge/live_demo-GitHub_Pages-FF6B4A?style=for-the-badge&labelColor=140A06" alt="Live demo"></a>
+  <a href="https://github.com/STRXDEV-hub/SpicyTheme/releases"><img src="https://img.shields.io/badge/release-v1.2.0-FFC25C?style=for-the-badge&labelColor=140A06" alt="Release v1.2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-63E2C6?style=for-the-badge&labelColor=140A06" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/CDN_requests-0-FF6B4A?style=for-the-badge&labelColor=140A06" alt="0 CDN requests">
+</p>
+
+<p align="center">
+  <a href="https://strxdev-hub.github.io/SpicyTheme-landing/">
+    <img src="assets/branding/banner-en.jpg" alt="SpicyTheme — Liquid Spotify for Spicetify" width="100%">
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://strxdev-hub.github.io/SpicyTheme-landing/"><strong>Open the interactive landing page</strong></a> — scroll = track = colour, a silent WebGL demo and eight album palettes.
+  <br>
+  <sub>Landing source: <a href="https://github.com/STRXDEV-hub/SpicyTheme-landing">STRXDEV-hub/SpicyTheme-landing</a></sub>
+</p>
 
 A clean-room rework of [JulienMaille/spicetify-dynamic-theme](https://github.com/JulienMaille/spicetify-dynamic-theme), redesigned and optimized with the blur engine, Liquid Glass aesthetic, and motion feel of [Spikerko/spicy-lyrics](https://github.com/Spikerko/spicy-lyrics).
 
