@@ -7,8 +7,7 @@
 <h1 align="center">ChromaGlass</h1>
 
 <p align="center">
-  <strong>Liquid Spotify for Spicetify.</strong><br>
-  Apple Spatial Liquid Glass UI, Kawarp WebGL blur, 3-tone album palettes and music-reactive motion — zero CDN.
+  <strong>Liquid Spotify for Spicetify.</strong>
 </p>
 
 <p align="center">
