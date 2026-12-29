@@ -31,36 +31,6 @@
 
 An Apple Spatial / Liquid Glass theme and WebGL backdrop extension for Spicetify featuring 3-tone album palette extraction, music-reactive motion, instant Before/After preview, presets with import/export, and a 5-language settings panel.
 
-## Features
-
-- **Offline Bundled `@kawarp/core` WebGL Blur** — Smooth Kawase blur, domain warping, and dithering (`0.008`) compiled directly into `chroma-glass.js`. Zero external CDN requests.
-- **4 Background Modes** — Switch live without restarting Spotify:
-  - **Dynamic**: Luminous WebGL Kawarp fluid warp
-  - **Static Blur**: Double-buffered overhang blur with smooth crossfade settle
-  - **Color Wash**: Deep + highlight gradient wash derived from the album palette
-  - **Off**: Clean dark minimal base
-- **3-Tone Album Palettes** — Extracts primary, secondary, and highlight tones from album art and morphs CSS variables smoothly via `@property`.
-- **Music-Reactive Motion** — Uses Spotify audio analysis to drive warp speed and subtle zoom from track energy, easing smoothly on pause.
-- **Liquid Glass UI & Zero-Lag Performance Build** — Full Spotify 1.3.14 shell transparency, GPU compositor-only cards/shortcuts/chips (zero `box-shadow` repaint on hover), eliminated `:root` `@property` transition storms for stutter-free track switches, floating glass player capsule, native-aligned accent/white progress & volume bars, low-cost film grain, GPU opacity-only reactive glow, and borderless Windows caption glass overlay.
-- **Instant Before/After Compare** — Hold or click the topbar compare button, use the settings modal pill, or press `Alt+B` (`Esc` to restore) to preview stock Spotify.
-- **Spicy Lyrics NPV CardMode Sync & Fullscreen Compatibility** — Replaces the slow duplicate sidebar `.spicy-dynamic-bg` inside `#SpicyLyricsNPVCard` with instant ChromaGlass palette tinting & `contain: layout style paint` isolation, while automatically pausing WebGL only when Spicy Lyrics is open fullscreen and keeping fullscreen pointer interaction unblocked.
-- **Beta Tab (`Ultra Eco` & `Overdrive`)** — Experimental modes now live in their own **Beta** settings tab with danger confirmation on **Overdrive**, 2-step arming on the Overdrive preset card, GPU preference selection, and a direct link to the [Windows GPU Registry Guide](https://chromaglass.pages.dev/#overdrive-gpu).
-- **Overdrive Mode (Beta · Danger — 120–144+ Native Hz)** — Uncaps WebGL frame rate (`15` / `30` / `60` / `120` / `144` / `Max` native display Hz), lifts backing resolution up to full 1080p, reports live measured FPS in the status pill, speeds up reactive glow to 60Hz, and automatically prefers your discrete GPU (mutually exclusive with Ultra Eco Mode).
-- **Ultra Eco Mode (Beta — Lighter than Stock Spotify)** — Destroys the WebGL context & VRAM buffers, pauses & blocks decorative Canvas/NPV/Home autoplay videos, freezes all CSS animations/transitions/blur/shadows, hides heavy decorative artist/merch/event blocks, stops background API/palette polling, clears caches, marks `#main-view` images lazy/async, and enables `content-visibility: auto` on long lists & shelves.
-- **GPU Selection & Live Diagnostics** — Switch WebGL `powerPreference` (`Auto` / `Integrated (iGPU)` / `Discrete (dGPU)`), inspect the active GPU renderer live, and copy a 1-line Windows `Spotify.exe` GPU binding command (for laptops with iGPU + dGPU).
-- **7 Presets & JSON Import/Export** — Switch between `Spatial Glass`, `Cinema`, `Vibrant`, `Minimal`, `Midnight`, `Ultra Eco` (`BETA`), and `Overdrive` (`BETA · DANGER`), or export/import custom configs.
-- **5-Language Settings Panel** — Frosted glass modal (`Background`, `Motion`, `Interface`, `Presets`, `Beta`) localized in `EN`, `UK`, `DE`, `ES`, and `PL`.
-
-## Shortcuts & Controls
-
-| Shortcut / Control | Action |
-|---|---|
-| `Ctrl+Shift+D` | Open / close ChromaGlass Settings |
-| `Alt+B` | Toggle Before/After stock Spotify compare (`Esc` restores) |
-| Topbar compare icon | Hold (>160ms) or click to preview stock Spotify |
-| Topbar sliders icon | Open ChromaGlass Settings |
-| Profile menu → `ChromaGlass Settings` | Guaranteed fallback entry |
-
 ## Install
 
 ### Spicetify Marketplace (Recommended)
@@ -91,6 +61,36 @@ curl -fsSL https://raw.githubusercontent.com/STRXDEV-hub/ChromaGlass/main/instal
    spicetify config extensions chroma-glass.js
    spicetify apply
    ```
+
+## Features
+
+- **Offline Bundled `@kawarp/core` WebGL Blur** — Smooth Kawase blur, domain warping, and dithering (`0.008`) compiled directly into `chroma-glass.js`. Zero external CDN requests.
+- **4 Background Modes** — Switch live without restarting Spotify:
+  - **Dynamic**: Luminous WebGL Kawarp fluid warp
+  - **Static Blur**: Double-buffered overhang blur with smooth crossfade settle
+  - **Color Wash**: Deep + highlight gradient wash derived from the album palette
+  - **Off**: Clean dark minimal base
+- **3-Tone Album Palettes** — Extracts primary, secondary, and highlight tones from album art and morphs CSS variables smoothly via `@property`.
+- **Music-Reactive Motion** — Uses Spotify audio analysis to drive warp speed and subtle zoom from track energy, easing smoothly on pause.
+- **Liquid Glass UI & Zero-Lag Performance Build** — Full Spotify 1.3.14 shell transparency, GPU compositor-only cards/shortcuts/chips (zero `box-shadow` repaint on hover), eliminated `:root` `@property` transition storms for stutter-free track switches, floating glass player capsule, native-aligned accent/white progress & volume bars, low-cost film grain, GPU opacity-only reactive glow, and borderless Windows caption glass overlay.
+- **Instant Before/After Compare** — Hold or click the topbar compare button, use the settings modal pill, or press `Alt+B` (`Esc` to restore) to preview stock Spotify.
+- **Spicy Lyrics NPV CardMode Sync & Fullscreen Compatibility** — Replaces the slow duplicate sidebar `.spicy-dynamic-bg` inside `#SpicyLyricsNPVCard` with instant ChromaGlass palette tinting & `contain: layout style paint` isolation, while automatically pausing WebGL only when Spicy Lyrics is open fullscreen and keeping fullscreen pointer interaction unblocked.
+- **Beta Tab (`Ultra Eco` & `Overdrive`)** — Experimental modes now live in their own **Beta** settings tab with danger confirmation on **Overdrive**, 2-step arming on the Overdrive preset card, GPU preference selection, and a direct link to the [Windows GPU Registry Guide](https://chromaglass.pages.dev/#overdrive-gpu).
+- **Overdrive Mode (Beta · Danger — 120–144+ Native Hz)** — Uncaps WebGL frame rate (`15` / `30` / `60` / `120` / `144` / `Max` native display Hz), lifts backing resolution up to full 1080p, reports live measured FPS in the status pill, speeds up reactive glow to 60Hz, and automatically prefers your discrete GPU (mutually exclusive with Ultra Eco Mode).
+- **Ultra Eco Mode (Beta — Lighter than Stock Spotify)** — Destroys the WebGL context & VRAM buffers, pauses & blocks decorative Canvas/NPV/Home autoplay videos, freezes all CSS animations/transitions/blur/shadows, hides heavy decorative artist/merch/event blocks, stops background API/palette polling, clears caches, marks `#main-view` images lazy/async, and enables `content-visibility: auto` on long lists & shelves.
+- **GPU Selection & Live Diagnostics** — Switch WebGL `powerPreference` (`Auto` / `Integrated (iGPU)` / `Discrete (dGPU)`), inspect the active GPU renderer live, and copy a 1-line Windows `Spotify.exe` GPU binding command (for laptops with iGPU + dGPU).
+- **7 Presets & JSON Import/Export** — Switch between `Spatial Glass`, `Cinema`, `Vibrant`, `Minimal`, `Midnight`, `Ultra Eco` (`BETA`), and `Overdrive` (`BETA · DANGER`), or export/import custom configs.
+- **5-Language Settings Panel** — Frosted glass modal (`Background`, `Motion`, `Interface`, `Presets`, `Beta`) localized in `EN`, `UK`, `DE`, `ES`, and `PL`.
+
+## Shortcuts & Controls
+
+| Shortcut / Control | Action |
+|---|---|
+| `Ctrl+Shift+D` | Open / close ChromaGlass Settings |
+| `Alt+B` | Toggle Before/After stock Spotify compare (`Esc` restores) |
+| Topbar compare icon | Hold (>160ms) or click to preview stock Spotify |
+| Topbar sliders icon | Open ChromaGlass Settings |
+| Profile menu → `ChromaGlass Settings` | Guaranteed fallback entry |
 
 ## Uninstall
 
