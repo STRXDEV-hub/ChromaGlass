@@ -1,7 +1,7 @@
 {
   "name": "chroma-glass",
-  "version": "2.0.0",
-  "description": "Apple Spatial Liquid Glass & dynamic Kawarp blur theme and extension for Spicetify",
+  "version": "2.1.0",
+  "description": "Liquid Glass & dynamic Kawarp WebGL blur theme and extension for Spicetify with Eco Mode and GPU selection",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",

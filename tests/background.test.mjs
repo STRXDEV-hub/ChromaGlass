@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readPlaybackSnapshot, resolveBgMode } from "../src/background.js";
+import { formatGpuName, readPlaybackSnapshot, resolveBgMode } from "../src/background.js";
 
 test("resolveBgMode falls back to static only when WebGL failed and mode is dynamic", () => {
     assert.equal(resolveBgMode("dynamic", true), "static");
@@ -8,6 +8,21 @@ test("resolveBgMode falls back to static only when WebGL failed and mode is dyna
     assert.equal(resolveBgMode("static", true), "static");
     assert.equal(resolveBgMode("color", true), "color");
     assert.equal(resolveBgMode("off", true), "off");
+    assert.equal(resolveBgMode("dynamic", false, true), "color");
+    assert.equal(resolveBgMode("static", false, true), "color");
+    assert.equal(resolveBgMode("off", false, true), "off");
+});
+
+test("formatGpuName simplifies ANGLE renderer strings cleanly", () => {
+    assert.equal(
+        formatGpuName("ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)"),
+        "AMD Radeon(TM) Graphics (D3D11)"
+    );
+    assert.equal(
+        formatGpuName("ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Direct3D11 vs_5_0 ps_5_0, D3D11)"),
+        "NVIDIA GeForce RTX 4060 (D3D11)"
+    );
+    assert.equal(formatGpuName(""), "");
 });
 
 test("readPlaybackSnapshot survives Player wrapper throwing during startup", () => {

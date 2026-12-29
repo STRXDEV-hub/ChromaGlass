@@ -10,6 +10,7 @@ import {
     BG_MODES,
     DEFAULT_SETTINGS,
     FPS_CAPS,
+    GPU_PREFERENCES,
     PRESETS,
     PROGRESS_STYLES,
     detectActivePreset,
@@ -34,18 +35,28 @@ const ICON_TAB_UI = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none"
 
 const ICON_TAB_PRESETS = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><path d="M8 1.8c.5 3.6 2.6 5.7 6.2 6.2-3.6.5-5.7 2.6-6.2 6.2-.5-3.6-2.6-5.7-6.2-6.2 3.6-.5 5.7-2.6 6.2-6.2Z"/></svg>`;
 
+const ICON_TAB_PERF = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><path d="M9.2 1.8 3.6 9.1h4.2l-1 5.1 5.6-7.3H8.2l1-5.1Z"/></svg>`;
+
 const ICON_COPY = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 5.5v-1.7a1.3 1.3 0 0 0-1.3-1.3H3.8a1.3 1.3 0 0 0-1.3 1.3v5.4a1.3 1.3 0 0 0 1.3 1.3h1.7"/></svg>`;
 
 const ICON_IMPORT = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><path d="M8 2.5v7.5M5 7l3 3 3-3"/><path d="M2.5 11.5v1a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1"/></svg>`;
 
-const VERSION_LABEL = typeof __SD_VERSION__ !== "undefined" ? `v${__SD_VERSION__}` : "v2.0.0";
+const VERSION_LABEL = typeof __SD_VERSION__ !== "undefined" ? `v${__SD_VERSION__}` : "v2.1.0";
 const HOLD_DELAY_MS = 160;
+
+export function buildWindowsGpuCommand(preference = "default") {
+    const code = preference === "low-power" ? 1 : preference === "high-performance" ? 2 : 0;
+    return `$p="$env:APPDATA\\Spotify\\Spotify.exe"; $k="HKCU:\\Software\\Microsoft\\DirectX\\UserGpuPreferences"; if(!(Test-Path $k)){New-Item -Path $k -Force | Out-Null}; Set-ItemProperty -Path $k -Name $p -Value "GpuPreference=${code};"`;
+}
 
 export function formatStatusText(status, lang = "en") {
     const code = resolveLanguage(lang);
     if (!status) return t(code, "status.init");
     if (status.suspended && status.suspendReasons?.includes("compare")) {
         return t(code, "status.pausedCompare");
+    }
+    if (status.ecoMode) {
+        return t(code, "status.eco");
     }
     if (status.suspended && status.suspendReasons?.includes("error")) {
         return t(code, "status.fallback");
@@ -136,6 +147,7 @@ async function copyTextSafe(text) {
 export function createSettingsUI({ store, getStatus, onCompareChange, getCompareActive }) {
     let backdropEl = null;
     let statusTextEl = null;
+    let gpuNameEl = null;
     let paneTitleEl = null;
     let modalCompareBtn = null;
     let winControlsGlassEl = null;
@@ -590,6 +602,7 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
             { id: "background", label: tr("tabs.background"), icon: ICON_TAB_BG },
             { id: "motion", label: tr("tabs.motion"), icon: ICON_TAB_MOTION },
             { id: "interface", label: tr("tabs.interface"), icon: ICON_TAB_UI },
+            { id: "performance", label: tr("tabs.performance"), icon: ICON_TAB_PERF },
             { id: "presets", label: tr("tabs.presets"), icon: ICON_TAB_PRESETS }
         ];
     }
@@ -909,6 +922,77 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
             })
         );
 
+        const perfPane = document.createElement("section");
+        perfPane.id = "sd-pane-performance";
+        perfPane.className = "sd-sp-pane";
+        perfPane.setAttribute("role", "tabpanel");
+        perfPane.setAttribute("aria-labelledby", "sd-tab-performance");
+
+        const gpuCard = document.createElement("div");
+        gpuCard.className = "sd-field sd-gpu-card";
+
+        const gpuRow = document.createElement("div");
+        gpuRow.className = "sd-gpu-row";
+        const gpuLabel = document.createElement("span");
+        gpuLabel.className = "sd-field-label";
+        gpuLabel.textContent = tr("gpu.activeLabel");
+        gpuNameEl = document.createElement("span");
+        gpuNameEl.className = "sd-gpu-name";
+        gpuRow.append(gpuLabel, gpuNameEl);
+
+        const gpuNote = document.createElement("p");
+        gpuNote.className = "sd-gpu-note";
+        gpuNote.textContent = tr("gpu.winNote");
+
+        const gpuActions = document.createElement("div");
+        gpuActions.className = "sd-gpu-actions";
+
+        const copyGpuBtn = document.createElement("button");
+        copyGpuBtn.type = "button";
+        copyGpuBtn.className = "sd-chip-btn";
+        copyGpuBtn.innerHTML = `${ICON_COPY}<span>${tr("gpu.copyPs")}</span>`;
+        const copyGpuLabel = copyGpuBtn.querySelector("span");
+        copyGpuBtn.addEventListener("click", async () => {
+            const cmd = buildWindowsGpuCommand(store.get().gpuPreference);
+            const ok = await copyTextSafe(cmd);
+            if (copyGpuLabel) copyGpuLabel.textContent = ok ? tr("gpu.copiedPs") : tr("config.copyFailed");
+            copyGpuBtn.classList.toggle("is-ok", ok);
+            setTimeout(() => {
+                if (copyGpuLabel) copyGpuLabel.textContent = tr("gpu.copyPs");
+                copyGpuBtn.classList.remove("is-ok");
+            }, 2200);
+        });
+        gpuActions.appendChild(copyGpuBtn);
+
+        if (isWindowsPlatform()) {
+            const winBtn = document.createElement("a");
+            winBtn.className = "sd-chip-btn";
+            winBtn.href = "ms-settings:display-advancedgraphics";
+            winBtn.textContent = tr("gpu.openWinSettings");
+            gpuActions.appendChild(winBtn);
+        }
+
+        gpuCard.append(gpuRow, gpuNote, gpuActions);
+
+        perfPane.append(
+            buildToggleRow({
+                key: "ecoMode",
+                label: tr("field.ecoMode"),
+                description: tr("field.ecoMode.desc")
+            }),
+            buildSegmentedRow({
+                key: "gpuPreference",
+                label: tr("field.gpuPreference"),
+                options: GPU_PREFERENCES,
+                labelMap: {
+                    default: tr("gpu.default"),
+                    "low-power": tr("gpu.lowPower"),
+                    "high-performance": tr("gpu.highPerf")
+                }
+            }),
+            gpuCard
+        );
+
         const presetsPane = buildPresetsPane();
         presetsPane.id = "sd-pane-presets";
         presetsPane.setAttribute("aria-labelledby", "sd-tab-presets");
@@ -916,8 +1000,9 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
         tabPanes.set("background", bgPane);
         tabPanes.set("motion", motionPane);
         tabPanes.set("interface", interfacePane);
+        tabPanes.set("performance", perfPane);
         tabPanes.set("presets", presetsPane);
-        body.append(bgPane, motionPane, interfacePane, presetsPane);
+        body.append(bgPane, motionPane, interfacePane, perfPane, presetsPane);
 
         mainPane.append(paneHeader, body);
         modal.append(sidebar, mainPane);
@@ -1011,6 +1096,15 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
 
     function updateStatus(status) {
         if (statusTextEl) statusTextEl.textContent = formatStatusText(status, lang());
+        if (gpuNameEl) {
+            if (status?.ecoMode || status?.bgMode !== "dynamic") {
+                gpuNameEl.textContent = tr("gpu.unloaded");
+            } else if (status?.gpuInfo?.label) {
+                gpuNameEl.textContent = status.gpuInfo.label;
+            } else {
+                gpuNameEl.textContent = tr("gpu.detecting");
+            }
+        }
     }
 
     function open() {

@@ -22,6 +22,7 @@ import { MotionClock } from "./motion.js";
 import { SuspendController } from "./compat.js";
 
 const COVER_CACHE_MAX = 24;
+const ECO_COVER_CACHE_MAX = 4;
 const MAX_BACKING_PIXELS = 260000;
 const MIN_BACKING_W = 280;
 const MIN_BACKING_H = 160;
@@ -30,9 +31,28 @@ const PAUSED_FPS = 10;
 const PULSE_INTERVAL_MS = 85;
 const PULSE_MIN_DELTA = 0.025;
 
-export function resolveBgMode(settingsMode, kawarpFailed) {
+export function resolveBgMode(settingsMode, kawarpFailed, ecoMode = false) {
+    if (ecoMode) {
+        return settingsMode === "off" ? "off" : "color";
+    }
     // A failed WebGL init on Dynamic mode falls back to the Static Blur layer.
     return kawarpFailed && settingsMode === "dynamic" ? "static" : settingsMode;
+}
+
+export function formatGpuName(rawRenderer) {
+    if (typeof rawRenderer !== "string" || !rawRenderer.trim()) return "";
+    let s = rawRenderer.trim();
+    const angleMatch = /^ANGLE\s*\(([^,]+),\s*(.+?)(?:,\s*(D3D11|D3D9|OpenGL|Vulkan|Metal|SwiftShader)[^)]*)?\)$/i.exec(s);
+    if (angleMatch) {
+        const inner = angleMatch[2]
+            .replace(/\s*\(0x[0-9a-f]+\)/gi, "")
+            .replace(/\s+Direct3D\d+\s+vs_[\d_]+\s+ps_[\d_]+/gi, "")
+            .replace(/\s+vs_[\d_]+\s+ps_[\d_]+/gi, "")
+            .trim();
+        const api = angleMatch[3] ? ` (${angleMatch[3]})` : "";
+        return `${inner}${api}`;
+    }
+    return s.replace(/\s*\(0x[0-9a-f]+\)/gi, "").trim();
 }
 
 function readPlayerStateFallback(spicetify) {
@@ -102,6 +122,9 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
     let lastPulseVal = -1;
 
     let kawarp = null;
+    let activeGl = null;
+    let activeGpuPreference = activeSettings.gpuPreference || "default";
+    let gpuInfo = { raw: "", label: "", preference: activeGpuPreference };
     let kawarpFailed = false;
     let rafId = null;
     let lastFrameMs = 0;
@@ -131,14 +154,29 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
         emitStatus();
     });
 
-    function getDecodeContext() {
+    function getDecodeContext(size = 128) {
+        if (activeSettings.ecoMode) {
+            const temp = document.createElement("canvas");
+            temp.width = size;
+            temp.height = size;
+            return { canvas: temp, ctx: temp.getContext("2d", { willReadFrequently: true }), ephemeral: true };
+        }
         if (!decodeCanvas) {
             decodeCanvas = document.createElement("canvas");
             decodeCanvas.width = 128;
             decodeCanvas.height = 128;
             decodeCtx = decodeCanvas.getContext("2d", { willReadFrequently: true });
         }
-        return decodeCtx;
+        return { canvas: decodeCanvas, ctx: decodeCtx, ephemeral: false };
+    }
+
+    function releaseDecodeCanvas() {
+        if (decodeCanvas) {
+            decodeCanvas.width = 1;
+            decodeCanvas.height = 1;
+            decodeCanvas = null;
+            decodeCtx = null;
+        }
     }
 
     function ensurePulseTargets() {
@@ -247,7 +285,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
     }
 
     function getEffectiveMode() {
-        return resolveBgMode(activeSettings.bgMode, kawarpFailed);
+        return resolveBgMode(activeSettings.bgMode, kawarpFailed, Boolean(activeSettings.ecoMode));
     }
 
     function syncBgModeDataset() {
@@ -264,11 +302,118 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
         return Math.min(0.22, ((luma - 0.75) / 0.25) * 0.22);
     }
 
+    function readGlRenderer(gl, preference) {
+        if (!gl) return { raw: "", label: "", preference };
+        let raw = "";
+        try {
+            const ext = gl.getExtension("WEBGL_debug_renderer_info");
+            if (ext) {
+                raw = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || "");
+            }
+            if (!raw) {
+                raw = String(gl.getParameter(gl.RENDERER) || "");
+            }
+        } catch {
+            /* ignore */
+        }
+        return { raw, label: formatGpuName(raw), preference };
+    }
+
+    function replaceKawarpCanvas() {
+        if (!rootEl) return;
+        const fresh = document.createElement("canvas");
+        fresh.id = "sd-kawarp-canvas";
+        if (canvasEl && canvasEl.parentNode === rootEl) {
+            rootEl.replaceChild(fresh, canvasEl);
+        } else {
+            rootEl.insertBefore(fresh, rootEl.firstChild);
+        }
+        canvasEl = fresh;
+    }
+
+    function destroyKawarp({ loseContext = true } = {}) {
+        stopLoop();
+        if (kawarp) {
+            try {
+                kawarp.dispose();
+            } catch {
+                /* ignore */
+            }
+            kawarp = null;
+        }
+        if (activeGl && loseContext) {
+            try {
+                activeGl.getExtension("WEBGL_lose_context")?.loseContext();
+            } catch {
+                /* ignore */
+            }
+        }
+        activeGl = null;
+        appliedKawarpUrl = null;
+        if (canvasEl) {
+            canvasEl.width = 1;
+            canvasEl.height = 1;
+            replaceKawarpCanvas();
+        }
+    }
+
+    function trimEcoResources() {
+        destroyKawarp({ loseContext: true });
+        releaseDecodeCanvas();
+        if (staticLayerEl) {
+            staticLayerEl.replaceChildren();
+            activeStaticSlide = null;
+        }
+        currentImageData = null;
+        currentDataUrl = null;
+        while (coverCache.size > ECO_COVER_CACHE_MAX) {
+            const oldest = coverCache.keys().next().value;
+            if (oldest === undefined) break;
+            coverCache.delete(oldest);
+        }
+        for (const [k, entry] of coverCache) {
+            if (entry.imageData || entry.dataUrl) {
+                coverCache.set(k, {
+                    dataUrl: null,
+                    imageData: null,
+                    fallbackHex: entry.fallbackHex,
+                    palette: entry.palette
+                });
+            }
+        }
+    }
+
     function ensureKawarp() {
+        if (activeSettings.ecoMode) return null;
         if (kawarp) return kawarp;
         if (kawarpFailed) return null;
         ensureDom();
+        fitCanvas();
         const s = activeSettings;
+        const pref = s.gpuPreference || "default";
+        activeGpuPreference = pref;
+
+        // Intercept canvas.getContext so @kawarp/core respects user's gpuPreference
+        // instead of always forcing powerPreference: "high-performance".
+        const origGetContext = canvasEl.getContext.bind(canvasEl);
+        canvasEl.getContext = (type, attrs) => {
+            if (type === "webgl2" || type === "webgl" || type === "experimental-webgl") {
+                const nextAttrs = attrs && typeof attrs === "object" ? { ...attrs } : {};
+                if (pref === "low-power" || pref === "high-performance") {
+                    nextAttrs.powerPreference = pref;
+                } else {
+                    delete nextAttrs.powerPreference;
+                }
+                const gl = origGetContext(type, nextAttrs);
+                if (gl) {
+                    activeGl = gl;
+                    gpuInfo = readGlRenderer(gl, pref);
+                }
+                return gl;
+            }
+            return origGetContext(type, attrs);
+        };
+
         try {
             kawarp = new Kawarp(canvasEl, {
                 warpIntensity: 1.0,
@@ -281,6 +426,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
                 tintIntensity: computeTintIntensity(currentAccentHex),
                 scale: 1
             });
+            canvasEl.getContext = origGetContext;
             if (currentImageData) {
                 kawarp.loadFromImageData(currentImageData);
                 appliedKawarpUrl = currentCoverUrl;
@@ -292,8 +438,10 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
                 hasLoadedRealCover = true;
                 kawarp.transitionDuration = TRANSITION_MS;
             }
+            emitStatus();
             return kawarp;
         } catch (err) {
+            canvasEl.getContext = origGetContext;
             kawarpFailed = true;
             suspend.set("error", true);
             console.warn("[ChromaGlass] WebGL Kawarp init failed, falling back to static blur:", err);
@@ -400,7 +548,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
     }
 
     function syncLoop() {
-        const wantDynamic = activeSettings.bgMode === "dynamic" && !kawarpFailed;
+        const wantDynamic = !activeSettings.ecoMode && activeSettings.bgMode === "dynamic" && !kawarpFailed;
         suspend.set("mode-off", !wantDynamic);
         if (suspend.isSuspended()) {
             stopLoop();
@@ -441,6 +589,11 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
     }
 
     function applyCoverEntry({ dataUrl, imageData }, sourceUrl = currentCoverUrl) {
+        if (activeSettings.ecoMode) {
+            currentDataUrl = null;
+            currentImageData = null;
+            return;
+        }
         currentDataUrl = dataUrl;
         currentImageData = imageData || null;
         const s = activeSettings;
@@ -519,7 +672,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
         pendingDecodeUrl = httpUrl;
 
         const cached = coverCache.get(httpUrl);
-        if (cached) {
+        if (cached && (activeSettings.ecoMode || cached.dataUrl || cached.imageData)) {
             applyCoverEntry(cached, httpUrl);
             notifyPalette(cached, httpUrl, needsFallbackColor);
             return;
@@ -529,9 +682,10 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
         img.crossOrigin = "anonymous";
         img.onload = () => {
             try {
-                const cx = getDecodeContext();
-                if (!cx || !decodeCanvas) return;
-                const size = 128;
+                const isEco = Boolean(activeSettings.ecoMode);
+                const size = isEco ? 32 : 128;
+                const { canvas: dc, ctx: cx, ephemeral } = getDecodeContext(size);
+                if (!cx || !dc) return;
                 const iw = img.naturalWidth || size;
                 const ih = img.naturalHeight || size;
                 const scale = Math.max(size / iw, size / ih);
@@ -540,22 +694,29 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
                 cx.clearRect(0, 0, size, size);
                 cx.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
 
-                const dataUrl = decodeCanvas.toDataURL("image/jpeg", 0.84);
+                const dataUrl = isEco ? null : dc.toDataURL("image/jpeg", 0.84);
                 let imageData = null;
                 let palette = null;
                 let fallbackHex = null;
                 try {
-                    imageData = cx.getImageData(0, 0, size, size);
-                    palette = extractAlbumPaletteFromCanvas(imageData);
-                    fallbackHex = palette?.accent ?? extractDominantColorFromCanvas(imageData);
+                    const sampled = cx.getImageData(0, 0, size, size);
+                    palette = extractAlbumPaletteFromCanvas(sampled);
+                    fallbackHex = palette?.accent ?? extractDominantColorFromCanvas(sampled);
+                    if (!isEco) imageData = sampled;
                 } catch {
                     /* ignore */
                 }
+                if (ephemeral) {
+                    dc.width = 1;
+                    dc.height = 1;
+                }
 
                 const entry = { dataUrl, imageData, fallbackHex, palette };
-                if (coverCache.size >= COVER_CACHE_MAX) {
+                const maxEntries = isEco ? ECO_COVER_CACHE_MAX : COVER_CACHE_MAX;
+                while (coverCache.size >= maxEntries) {
                     const oldest = coverCache.keys().next().value;
-                    if (oldest !== undefined) coverCache.delete(oldest);
+                    if (oldest === undefined) break;
+                    coverCache.delete(oldest);
                 }
                 coverCache.set(httpUrl, entry);
 
@@ -593,8 +754,35 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
     }
 
     function applySettings(settings) {
+        const prevEco = Boolean(activeSettings.ecoMode);
+        const prevGpuPref = activeSettings.gpuPreference || "default";
         activeSettings = settings || getSettings();
+        const nextEco = Boolean(activeSettings.ecoMode);
+        const nextGpuPref = activeSettings.gpuPreference || "default";
         ensureDom();
+
+        if (nextEco) {
+            trimEcoResources();
+            resetPulseVars();
+            syncBgModeDataset();
+            syncLoop();
+            emitStatus();
+            return;
+        }
+
+        const gpuChanged = nextGpuPref !== prevGpuPref || (kawarp && nextGpuPref !== activeGpuPreference);
+        if (gpuChanged) {
+            kawarpFailed = false;
+            suspend.set("error", false);
+            destroyKawarp({ loseContext: true });
+            gpuInfo = { ...gpuInfo, preference: nextGpuPref };
+        }
+
+        if (prevEco && !nextEco && currentCoverUrl && !currentDataUrl && !currentImageData) {
+            // Reload full cover pixels when leaving Eco Mode.
+            setCoverUrl(currentCoverUrl, { needsFallbackColor: false });
+        }
+
         if (kawarp) {
             try {
                 if (kawarp.blurPasses !== activeSettings.blurPasses) kawarp.blurPasses = activeSettings.blurPasses;
@@ -621,6 +809,9 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
         const s = activeSettings;
         return {
             bgMode: getEffectiveMode(),
+            ecoMode: Boolean(s.ecoMode),
+            gpuPreference: s.gpuPreference || "default",
+            gpuInfo: { ...gpuInfo },
             running,
             suspended: suspend.isSuspended(),
             suspendReasons: suspend.getReasons(),
@@ -656,18 +847,11 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
     }
 
     function dispose() {
-        stopLoop();
+        destroyKawarp({ loseContext: true });
+        releaseDecodeCanvas();
         resetPulseVars();
         window.removeEventListener("resize", onResize);
         if (resizeTimer) clearTimeout(resizeTimer);
-        if (kawarp) {
-            try {
-                kawarp.dispose();
-            } catch {
-                /* ignore */
-            }
-            kawarp = null;
-        }
         if (rootEl && rootEl.parentNode) rootEl.remove();
     }
 

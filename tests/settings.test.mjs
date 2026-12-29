@@ -160,10 +160,13 @@ test("v2.0 settings fields clamp and project to DOM correctly", () => {
 });
 
 test("presets match cleanly and export/import round-trips safely", () => {
-    assert.equal(PRESETS.length, 5);
+    assert.equal(PRESETS.length, 6);
     assert.equal(detectActivePreset(DEFAULT_SETTINGS), "spatial");
     const cinema = PRESETS.find((p) => p.id === "cinema");
     assert.equal(detectActivePreset({ ...DEFAULT_SETTINGS, ...cinema.settings }), "cinema");
+    const eco = PRESETS.find((p) => p.id === "eco");
+    assert.ok(eco);
+    assert.equal(detectActivePreset({ ...DEFAULT_SETTINGS, ...eco.settings }), "eco");
     assert.equal(detectActivePreset({ ...DEFAULT_SETTINGS, brightness: 0.77 }), null);
 
     const exported = exportSettingsJson({ ...DEFAULT_SETTINGS, ...cinema.settings, language: "pl" });
@@ -183,4 +186,34 @@ test("presets match cleanly and export/import round-trips safely", () => {
     assert.equal(parseSettingsImport("{bad json").ok, false);
     assert.equal(parseSettingsImport("[]").ok, false);
     assert.equal(parseSettingsImport('{"foo":"bar"}').ok, false);
+});
+
+test("v2.1 Eco Mode and GPU preference sanitize and project cleanly", () => {
+    assert.equal(DEFAULT_SETTINGS.ecoMode, false);
+    assert.equal(DEFAULT_SETTINGS.gpuPreference, "default");
+
+    const clean = sanitizeSettings({ ecoMode: true, gpuPreference: "low-power" });
+    assert.equal(clean.ecoMode, true);
+    assert.equal(clean.gpuPreference, "low-power");
+
+    const invalid = sanitizeSettings({ ecoMode: "yes", gpuPreference: "potato" });
+    assert.equal(invalid.ecoMode, false);
+    assert.equal(invalid.gpuPreference, "default");
+
+    const vars = new Map();
+    const fakeRoot = {
+        dataset: {},
+        style: {
+            getPropertyValue: (k) => vars.get(k) ?? "",
+            setProperty: (k, v) => vars.set(k, v)
+        }
+    };
+    applySettingsToDom({ ...DEFAULT_SETTINGS, bgMode: "dynamic", ecoMode: true, filmGrain: true, reactiveUiGlow: true }, fakeRoot);
+    assert.equal(fakeRoot.dataset.sdEco, "1");
+    assert.equal(fakeRoot.dataset.sdBgMode, "color");
+    assert.equal(fakeRoot.dataset.sdGrain, "0");
+    assert.equal(fakeRoot.dataset.sdReactiveGlow, "0");
+
+    applySettingsToDom({ ...DEFAULT_SETTINGS, bgMode: "off", ecoMode: true }, fakeRoot);
+    assert.equal(fakeRoot.dataset.sdBgMode, "off");
 });

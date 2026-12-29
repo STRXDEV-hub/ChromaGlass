@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatStatusText } from "../src/settingsUI.js";
+import { buildWindowsGpuCommand, formatStatusText } from "../src/settingsUI.js";
 
 test("formatStatusText labels WebGL fallback before generic static mode", () => {
     assert.equal(
@@ -86,4 +86,13 @@ test("formatStatusText localizes compare pause and other languages", () => {
         ),
         "Static Blur активний"
     );
+    assert.equal(formatStatusText({ bgMode: "color", ecoMode: true }, "en"), "Eco Mode • Low RAM");
+    assert.equal(formatStatusText({ bgMode: "color", ecoMode: true }, "uk"), "Еко-режим • Мін. RAM");
+});
+
+test("buildWindowsGpuCommand maps GPU preference to Windows registry flags", () => {
+    assert.ok(buildWindowsGpuCommand("low-power").includes('GpuPreference=1;'));
+    assert.ok(buildWindowsGpuCommand("high-performance").includes('GpuPreference=2;'));
+    assert.ok(buildWindowsGpuCommand("default").includes('GpuPreference=0;'));
+    assert.ok(buildWindowsGpuCommand("low-power").includes("Spotify.exe"));
 });

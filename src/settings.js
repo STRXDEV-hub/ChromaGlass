@@ -9,6 +9,7 @@ export const SETTINGS_STORAGE_KEY = "chroma-glass:settings:v2";
 export const BG_MODES = Object.freeze(["dynamic", "static", "color", "off"]);
 export const FPS_CAPS = Object.freeze([15, 30, 60]);
 export const PROGRESS_STYLES = Object.freeze(["accent", "white"]);
+export const GPU_PREFERENCES = Object.freeze(["default", "low-power", "high-performance"]);
 
 export const DEFAULT_SETTINGS = Object.freeze({
     bgMode: "dynamic",
@@ -27,7 +28,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
     filmGrain: true,
     reactiveUiGlow: true,
     progressBarStyle: "accent",
-    glassOpacity: 0.22
+    glassOpacity: 0.22,
+    ecoMode: false,
+    gpuPreference: "default"
 });
 
 export const PRESETS = Object.freeze([
@@ -48,7 +51,8 @@ export const PRESETS = Object.freeze([
             npvCanvasStyle: true,
             enhancedPlayerBar: true,
             progressBarStyle: "accent",
-            glassOpacity: 0.22
+            glassOpacity: 0.22,
+            ecoMode: false
         })
     }),
     Object.freeze({
@@ -68,7 +72,8 @@ export const PRESETS = Object.freeze([
             npvCanvasStyle: true,
             enhancedPlayerBar: true,
             progressBarStyle: "accent",
-            glassOpacity: 0.28
+            glassOpacity: 0.28,
+            ecoMode: false
         })
     }),
     Object.freeze({
@@ -88,7 +93,8 @@ export const PRESETS = Object.freeze([
             npvCanvasStyle: true,
             enhancedPlayerBar: true,
             progressBarStyle: "accent",
-            glassOpacity: 0.16
+            glassOpacity: 0.16,
+            ecoMode: false
         })
     }),
     Object.freeze({
@@ -108,7 +114,8 @@ export const PRESETS = Object.freeze([
             npvCanvasStyle: true,
             enhancedPlayerBar: true,
             progressBarStyle: "white",
-            glassOpacity: 0.24
+            glassOpacity: 0.24,
+            ecoMode: false
         })
     }),
     Object.freeze({
@@ -128,7 +135,29 @@ export const PRESETS = Object.freeze([
             npvCanvasStyle: true,
             enhancedPlayerBar: true,
             progressBarStyle: "white",
-            glassOpacity: 0.32
+            glassOpacity: 0.32,
+            ecoMode: false
+        })
+    }),
+    Object.freeze({
+        id: "eco",
+        swatches: Object.freeze(["#63E2C6", "#22C55E", "#0F172A"]),
+        settings: Object.freeze({
+            bgMode: "color",
+            fpsCap: 15,
+            blurPasses: 4,
+            saturation: 1.35,
+            brightness: 0.36,
+            vignette: 0.35,
+            musicReactive: false,
+            motionIntensity: 0.8,
+            reactiveUiGlow: false,
+            filmGrain: false,
+            npvCanvasStyle: true,
+            enhancedPlayerBar: true,
+            progressBarStyle: "white",
+            glassOpacity: 0.3,
+            ecoMode: true
         })
     })
 ]);
@@ -156,6 +185,9 @@ export function sanitizeSettings(raw) {
     const progressBarStyle = PROGRESS_STYLES.includes(src.progressBarStyle)
         ? src.progressBarStyle
         : DEFAULT_SETTINGS.progressBarStyle;
+    const gpuPreference = GPU_PREFERENCES.includes(src.gpuPreference)
+        ? src.gpuPreference
+        : DEFAULT_SETTINGS.gpuPreference;
 
     return {
         bgMode,
@@ -175,7 +207,9 @@ export function sanitizeSettings(raw) {
         filmGrain: typeof src.filmGrain === "boolean" ? src.filmGrain : DEFAULT_SETTINGS.filmGrain,
         reactiveUiGlow: typeof src.reactiveUiGlow === "boolean" ? src.reactiveUiGlow : DEFAULT_SETTINGS.reactiveUiGlow,
         progressBarStyle,
-        glassOpacity: roundTo(clampNumber(src.glassOpacity, 0.1, 0.42, DEFAULT_SETTINGS.glassOpacity), 2)
+        glassOpacity: roundTo(clampNumber(src.glassOpacity, 0.1, 0.42, DEFAULT_SETTINGS.glassOpacity), 2),
+        ecoMode: typeof src.ecoMode === "boolean" ? src.ecoMode : DEFAULT_SETTINGS.ecoMode,
+        gpuPreference
     };
 }
 
@@ -195,7 +229,7 @@ export function detectActivePreset(settings) {
 export function exportSettingsJson(settings) {
     return JSON.stringify(
         {
-            chromaGlass: "2.0",
+            chromaGlass: "2.1",
             settings: sanitizeSettings(settings)
         },
         null,
@@ -260,15 +294,18 @@ export function applySettingsToDom(settings, root = globalThis.document?.documen
     const s = sanitizeSettings(settings);
     const dataset = root.dataset || {};
 
-    if (dataset.sdBgMode !== s.bgMode) dataset.sdBgMode = s.bgMode;
+    const effectiveBg = s.ecoMode ? (s.bgMode === "off" ? "off" : "color") : s.bgMode;
+    if (dataset.sdBgMode !== effectiveBg) dataset.sdBgMode = effectiveBg;
+    const ecoVal = s.ecoMode ? "1" : "0";
+    if (dataset.sdEco !== ecoVal) dataset.sdEco = ecoVal;
     const npvVal = s.npvCanvasStyle ? "1" : "0";
     if (dataset.sdNpvCanvas !== npvVal) dataset.sdNpvCanvas = npvVal;
     const playerVal = s.enhancedPlayerBar ? "1" : "0";
     if (dataset.sdPlayerEnhanced !== playerVal) dataset.sdPlayerEnhanced = playerVal;
     if ("sdZen" in dataset) delete dataset.sdZen;
-    const grainVal = s.filmGrain ? "1" : "0";
+    const grainVal = !s.ecoMode && s.filmGrain ? "1" : "0";
     if (dataset.sdGrain !== grainVal) dataset.sdGrain = grainVal;
-    const glowVal = s.reactiveUiGlow ? "1" : "0";
+    const glowVal = !s.ecoMode && s.reactiveUiGlow ? "1" : "0";
     if (dataset.sdReactiveGlow !== glowVal) dataset.sdReactiveGlow = glowVal;
     if (dataset.sdProgressStyle !== s.progressBarStyle) dataset.sdProgressStyle = s.progressBarStyle;
 

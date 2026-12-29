@@ -27,8 +27,9 @@ import { createBackgroundEngine } from "./background.js";
 import { createPlayerEnhancements, getCoverInfo, readDomNowPlayingCover } from "./playerEnhancements.js";
 import { createSettingsUI } from "./settingsUI.js";
 
-const VERSION = typeof __SD_VERSION__ !== "undefined" ? __SD_VERSION__ : "2.0.0";
+const VERSION = typeof __SD_VERSION__ !== "undefined" ? __SD_VERSION__ : "2.1.0";
 const COLOR_CACHE_MAX = 200;
+const ECO_COLOR_CACHE_MAX = 30;
 const PROBE_DELAYS_MS = [60, 180, 450, 900];
 const STALE_COVER_GUARD_MS = 650;
 const DOM_FALLBACK_AFTER_MS = 180;
@@ -145,9 +146,11 @@ function boot() {
 
     function cacheColor(uri, hex) {
         if (!uri || !isValidHex(hex)) return;
-        if (colorCache.size >= COLOR_CACHE_MAX) {
+        const limit = store.get().ecoMode ? ECO_COLOR_CACHE_MAX : COLOR_CACHE_MAX;
+        while (colorCache.size >= limit) {
             const oldest = colorCache.keys().next().value;
-            if (oldest !== undefined) colorCache.delete(oldest);
+            if (oldest === undefined) break;
+            colorCache.delete(oldest);
         }
         colorCache.set(uri, hex);
     }
@@ -253,13 +256,15 @@ function boot() {
     }
 
     async function loadMotionForTrack(uri) {
-        if (!store.get().musicReactive || !uri || !uri.startsWith("spotify:track:")) {
+        const s = store.get();
+        if (s.ecoMode || !s.musicReactive || !uri || !uri.startsWith("spotify:track:")) {
             background.setTrackMotion(null);
             return false;
         }
         const data = await getAudioAnalysis(uri);
         if (uri !== activeTrackUri) return Boolean(data);
-        if (!store.get().musicReactive) {
+        const cur = store.get();
+        if (cur.ecoMode || !cur.musicReactive) {
             background.setTrackMotion(null);
             return false;
         }
@@ -341,8 +346,9 @@ function boot() {
 
         let coverUrl = info.coverUrl;
         const yearLineKey = `${info.uri}::${info.albumUri}::${info.albumTitle}::${info.isAd}::${info.isEpisode}`;
+        const sNow = store.get();
         const wantsMotion =
-            store.get().musicReactive && Boolean(info.uri) && info.uri.startsWith("spotify:track:");
+            !sNow.ecoMode && sNow.musicReactive && Boolean(info.uri) && info.uri.startsWith("spotify:track:");
 
         // Fast-path exit when nothing about track, cover, year line, or accent changed.
         if (
@@ -426,13 +432,20 @@ function boot() {
 
     store.subscribe((next) => {
         applySettingsToDom(next, document.documentElement);
+        if (next.ecoMode) {
+            while (colorCache.size > ECO_COLOR_CACHE_MAX) {
+                const oldest = colorCache.keys().next().value;
+                if (oldest === undefined) break;
+                colorCache.delete(oldest);
+            }
+        }
         background.applySettings(next);
         enhancements.syncVisibility();
         settingsUI.syncControls(next);
         syncSpicyLyricsSuspend();
-        if (next.musicReactive && activeTrackUri) {
+        if (!next.ecoMode && next.musicReactive && activeTrackUri) {
             requestMotionForTrack(activeTrackUri);
-        } else if (!next.musicReactive) {
+        } else if (next.ecoMode || !next.musicReactive) {
             background.setTrackMotion(null);
         }
     });
@@ -485,6 +498,8 @@ function boot() {
         setSettings: (patch) => store.update(patch),
         resetSettings: () => store.reset(),
         setCompare: (next) => setCompareMode(next),
+        setEcoMode: (next) => store.update({ ecoMode: Boolean(next) }),
+        setGpuPreference: (pref) => store.update({ gpuPreference: pref }),
         applyPreset: (id) => {
             const preset = getPresetById(id);
             if (!preset) return false;
