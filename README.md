@@ -14,7 +14,7 @@
   <a href="https://github.com/STRXDEV-hub/ChromaGlass/stargazers"><img src="https://img.shields.io/github/stars/STRXDEV-hub/ChromaGlass?style=for-the-badge&color=FFD166&labelColor=140A06&logo=github" alt="GitHub stars"></a>
   <a href="https://chromaglass.pages.dev/"><img src="https://img.shields.io/badge/live_demo-chromaglass.pages.dev-FF6B4A?style=for-the-badge&labelColor=140A06" alt="Live demo"></a>
   <a href="https://github.com/STRXDEV-hub/ChromaGlass#spicetify-marketplace-recommended"><img src="https://img.shields.io/badge/Spicetify-Marketplace-1DB954?style=for-the-badge&labelColor=140A06&logo=spotify&logoColor=white" alt="Spicetify Marketplace"></a>
-  <a href="https://github.com/STRXDEV-hub/ChromaGlass/releases"><img src="https://img.shields.io/badge/release-v2.3.0-FFC25C?style=for-the-badge&labelColor=140A06" alt="Release v2.3.0"></a>
+  <a href="https://github.com/STRXDEV-hub/ChromaGlass/releases"><img src="https://img.shields.io/badge/release-v2.3.1-FFC25C?style=for-the-badge&labelColor=140A06" alt="Release v2.3.1"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-63E2C6?style=for-the-badge&labelColor=140A06" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/CDN_requests-0-FF6B4A?style=for-the-badge&labelColor=140A06" alt="0 CDN requests">
 </p>

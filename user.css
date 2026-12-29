@@ -1,5 +1,5 @@
 /* ============================================================================
- * ChromaGlass v2.3.0 — Apple Spatial / Liquid Glass Edition (Performance & Beta Build)
+ * ChromaGlass v2.3.1 — Apple Spatial / Liquid Glass Edition (Performance & Beta Build)
  * Multi-tone @property album palettes (zero root style-recalc storm), seamless Kawarp
  * WebGL blur & crossfades (up to 1080p native 120/144/Max Hz Overdrive Mode), low-cost
  * film grain, GPU compositor-only cards/chips & reactive UI glow (--sd-pulse), floating
@@ -1162,27 +1162,41 @@ html:not([data-sd-compare="1"])[data-sd-player-enhanced="1"] :is([data-testid="p
 html:not([data-sd-compare="1"])[data-sd-player-enhanced="1"] :is([data-testid="playback-progressbar"], [data-testid="volume-bar"]) .x-progressBar-progressBarBg {
     background: transparent !important;
     background-color: transparent !important;
+    overflow: visible !important;
 }
 
 html:not([data-sd-compare="1"])[data-sd-player-enhanced="1"] :is([data-testid="playback-progressbar"], [data-testid="volume-bar"]) .x-progressBar-progressBarTrack {
     background-color: rgba(255, 255, 255, 0.16) !important;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    overflow-x: clip !important;
+    overflow-y: visible !important;
 }
 
-/* Progress style: Accent Gradient (default) */
+/* Progress style: Album Accent + Soft Luminous Glow (default) */
 html:not([data-sd-compare="1"])[data-sd-player-enhanced="1"][data-sd-progress-style="accent"] :is([data-testid="playback-progressbar"], [data-testid="volume-bar"]) .progress-bar {
     --fg-color: var(--sd-accent) !important;
-    --is-active-fg-color: var(--sd-accent-2) !important;
+    --is-active-fg-color: var(--sd-accent) !important;
 }
 
 html:not([data-sd-compare="1"])[data-sd-player-enhanced="1"][data-sd-progress-style="accent"] :is([data-testid="playback-progressbar"], [data-testid="volume-bar"]) .x-progressBar-fillColor {
-    background: linear-gradient(90deg, var(--sd-accent-3) 0%, var(--sd-accent) 55%, var(--sd-accent-2) 100%) !important;
-    box-shadow: none !important;
+    background: linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--sd-accent) 76%, var(--sd-wash)) 0%,
+        var(--sd-accent) 58%,
+        color-mix(in srgb, var(--sd-accent) 78%, #ffffff) 100%
+    ) !important;
+    border-radius: 999px !important;
+    box-shadow:
+        0 0 8px 0 rgba(var(--sd-accent-rgb), 0.78),
+        0 0 16px 0 rgba(var(--sd-accent-rgb), 0.36) !important;
 }
 
 html:not([data-sd-compare="1"])[data-sd-player-enhanced="1"][data-sd-progress-style="accent"] :is([data-testid="playback-progressbar"], [data-testid="volume-bar"]) .progress-bar__slider {
-    background: var(--sd-ink) !important;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65), 0 0 0 3px rgba(var(--sd-accent-2-rgb), 0.35) !important;
+    background: #ffffff !important;
+    box-shadow:
+        0 0 10px 1px rgba(var(--sd-accent-rgb), 0.8),
+        0 2px 6px rgba(0, 0, 0, 0.6),
+        0 0 0 3px rgba(var(--sd-accent-rgb), 0.38) !important;
 }
 
 /* Progress style: Luminous White */
@@ -1193,7 +1207,10 @@ html:not([data-sd-compare="1"])[data-sd-player-enhanced="1"][data-sd-progress-st
 
 html:not([data-sd-compare="1"])[data-sd-player-enhanced="1"][data-sd-progress-style="white"] :is([data-testid="playback-progressbar"], [data-testid="volume-bar"]) .x-progressBar-fillColor {
     background: rgba(255, 255, 255, 0.94) !important;
-    box-shadow: none !important;
+    border-radius: 999px !important;
+    box-shadow:
+        0 0 8px 0 rgba(255, 255, 255, 0.52),
+        0 0 14px 0 rgba(255, 255, 255, 0.2) !important;
 }
 
 html:not([data-sd-compare="1"])[data-sd-player-enhanced="1"][data-sd-progress-style="white"] :is([data-testid="playback-progressbar"], [data-testid="volume-bar"]) .progress-bar__slider {

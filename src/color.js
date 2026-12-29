@@ -252,6 +252,7 @@ export function extractAlbumPaletteFromCanvas(imageData) {
     let fallbackG = 0;
     let fallbackB = 0;
     let fallbackCount = 0;
+    let coloredCount = 0;
 
     const totalPixels = Math.floor(data.length / 4);
     const stride = totalPixels > 1600 ? Math.max(1, Math.floor(totalPixels / 1024)) : 1;
@@ -270,16 +271,25 @@ export function extractAlbumPaletteFromCanvas(imageData) {
         fallbackCount++;
 
         const [h, s, l] = rgbToHsl([r, g, b]);
-        if (l < 0.1 || l > 0.9 || s < 0.12) continue;
+        if (l < 0.07 || l > 0.93 || s < 0.1) continue;
+        coloredCount++;
 
-        const midBias = 1 - Math.abs(l - 0.52) * 1.4;
-        const weight = Math.max(0.05, s * s * Math.max(0.2, midBias));
+        const midBias = Math.max(0.35, 1 - Math.abs(l - 0.48) * 1.1);
+        const weight = (0.25 + 0.75 * s) * midBias;
         const bucket = Math.min(bucketCount - 1, Math.floor(h * bucketCount));
 
         weights[bucket] += weight;
         sumR[bucket] += r * weight;
         sumG[bucket] += g * weight;
         sumB[bucket] += b * weight;
+    }
+
+    if (fallbackCount > 0 && coloredCount < fallbackCount * 0.05) {
+        return {
+            accent: rgbToHex([fallbackR / fallbackCount, fallbackG / fallbackCount, fallbackB / fallbackCount]),
+            accent2: null,
+            accent3: null
+        };
     }
 
     const bucketToHex = (idx) =>

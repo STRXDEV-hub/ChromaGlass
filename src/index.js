@@ -27,7 +27,7 @@ import { createBackgroundEngine } from "./background.js";
 import { createPlayerEnhancements, getCoverInfo, readDomNowPlayingCover } from "./playerEnhancements.js";
 import { createSettingsUI } from "./settingsUI.js";
 
-const VERSION = typeof __SD_VERSION__ !== "undefined" ? __SD_VERSION__ : "2.3.0";
+const VERSION = typeof __SD_VERSION__ !== "undefined" ? __SD_VERSION__ : "2.3.1";
 const COLOR_CACHE_MAX = 200;
 const PROBE_DELAYS_MS = [60, 180, 450, 900];
 const STALE_COVER_GUARD_MS = 650;
@@ -63,6 +63,7 @@ function boot() {
     let appliedCoverUrl = "";
     let appliedYearLineKey = "";
     let accentResolvedForUri = "";
+    let coverAccentAppliedForUri = "";
     let motionAttemptUri = "";
     let motionFailedUri = "";
     let motionRetryAt = 0;
@@ -103,11 +104,12 @@ function boot() {
         onCoverPalette: (palette, coverUrl) => {
             if (!palette || coverUrl !== appliedCoverUrl) return;
             currentCanvasPalette = palette;
-            if (accentResolvedForUri === activeTrackUri && isValidHex(currentPrimaryHex)) {
-                applyAccentColor(currentPrimaryHex, activeTrackUri, palette);
-            } else if (isValidHex(palette.accent) && accentResolvedForUri !== activeTrackUri) {
+            if (isValidHex(palette.accent)) {
                 accentResolvedForUri = activeTrackUri;
+                coverAccentAppliedForUri = activeTrackUri;
                 applyAccentColor(palette.accent, activeTrackUri, palette);
+            } else if (accentResolvedForUri === activeTrackUri && isValidHex(currentPrimaryHex)) {
+                applyAccentColor(currentPrimaryHex, activeTrackUri, palette);
             }
             maybeClearHydrationProbes();
         },
@@ -253,7 +255,7 @@ function boot() {
                     const pal = await sp.colorExtractor(uri);
                     const hex = pickFromPalette(pal);
                     if (hex) {
-                        if (uri === activeTrackUri && accentResolvedForUri !== uri) {
+                        if (uri === activeTrackUri && coverAccentAppliedForUri !== uri && accentResolvedForUri !== uri) {
                             applyAccentColor(hex, uri, background.getCoverPalette(appliedCoverUrl));
                         }
                         return true;
@@ -263,7 +265,7 @@ function boot() {
                     const albumPal = await sp.colorExtractor(albumUri);
                     const hex = pickFromPalette(albumPal);
                     if (hex) {
-                        if (uri === activeTrackUri && accentResolvedForUri !== uri) {
+                        if (uri === activeTrackUri && coverAccentAppliedForUri !== uri && accentResolvedForUri !== uri) {
                             applyAccentColor(hex, uri, background.getCoverPalette(appliedCoverUrl));
                         }
                         return true;
@@ -282,7 +284,7 @@ function boot() {
                 );
                 const hex = res?.data?.trackUnion?.albumOfTrack?.coverArt?.extractedColors?.colorDark?.hex;
                 if (isValidHex(hex)) {
-                    if (uri === activeTrackUri && accentResolvedForUri !== uri) {
+                    if (uri === activeTrackUri && coverAccentAppliedForUri !== uri && accentResolvedForUri !== uri) {
                         applyAccentColor(hex.trim(), uri, background.getCoverPalette(appliedCoverUrl));
                     }
                     return true;
@@ -382,6 +384,7 @@ function boot() {
             activeTrackUri = info.uri;
             activeAlbumUri = info.albumUri;
             accentResolvedForUri = "";
+            coverAccentAppliedForUri = "";
             currentCanvasPalette = null;
             motionAttemptUri = "";
             motionFailedUri = "";
@@ -522,6 +525,7 @@ function boot() {
             appliedCoverUrl = "";
             appliedYearLineKey = "";
             accentResolvedForUri = "";
+            coverAccentAppliedForUri = "";
             prevEcoActive = false;
             enhancements.syncVisibility();
             syncPlaybackState(null);

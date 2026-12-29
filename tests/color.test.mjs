@@ -129,3 +129,49 @@ test("buildThemePalette produces complete 3-tone WCAG-legible palette", () => {
     assert.equal(pal.accent2Rgb.length, 3);
     assert.equal(pal.accent3Rgb.length, 3);
 });
+
+test("extractAlbumPaletteFromCanvas favors dominant album hue over tiny neon specks and handles B&W stickers", () => {
+    // 75% moderate blue (#35689c), 15% dark shadow, 10% tiny neon magenta speck (#ff00aa)
+    const pixels = new Uint8ClampedArray(100 * 4);
+    for (let i = 0; i < 75; i++) {
+        pixels[i * 4] = 0x35;
+        pixels[i * 4 + 1] = 0x68;
+        pixels[i * 4 + 2] = 0x9c;
+        pixels[i * 4 + 3] = 255;
+    }
+    for (let i = 75; i < 90; i++) {
+        pixels[i * 4] = 18;
+        pixels[i * 4 + 1] = 22;
+        pixels[i * 4 + 2] = 30;
+        pixels[i * 4 + 3] = 255;
+    }
+    for (let i = 90; i < 100; i++) {
+        pixels[i * 4] = 0xff;
+        pixels[i * 4 + 1] = 0x00;
+        pixels[i * 4 + 2] = 0xaa;
+        pixels[i * 4 + 3] = 255;
+    }
+    const bluePal = extractAlbumPaletteFromCanvas({ data: pixels });
+    const [br, bg, bb] = hexToRgb(bluePal.accent);
+    assert.ok(bb > br && bb > bg, `expected dominant blue hue (not magenta speck), got ${bluePal.accent}`);
+
+    // 97% dark neutral gray + 3% bright red sticker -> neutral grayscale average, NOT red
+    const bwPixels = new Uint8ClampedArray(100 * 4);
+    for (let i = 0; i < 97; i++) {
+        bwPixels[i * 4] = 44;
+        bwPixels[i * 4 + 1] = 44;
+        bwPixels[i * 4 + 2] = 44;
+        bwPixels[i * 4 + 3] = 255;
+    }
+    for (let i = 97; i < 100; i++) {
+        bwPixels[i * 4] = 255;
+        bwPixels[i * 4 + 1] = 0;
+        bwPixels[i * 4 + 2] = 0;
+        bwPixels[i * 4 + 3] = 255;
+    }
+    const bwPal = extractAlbumPaletteFromCanvas({ data: bwPixels });
+    const [r, g, b] = hexToRgb(bwPal.accent);
+    assert.ok(r - g < 20 && r - b < 20, `expected neutral average, got ${bwPal.accent}`);
+    assert.equal(bwPal.accent2, null);
+    assert.equal(bwPal.accent3, null);
+});
