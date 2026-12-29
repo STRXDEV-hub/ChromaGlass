@@ -41,7 +41,7 @@ const ICON_COPY = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" s
 
 const ICON_IMPORT = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><path d="M8 2.5v7.5M5 7l3 3 3-3"/><path d="M2.5 11.5v1a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1"/></svg>`;
 
-const VERSION_LABEL = typeof __SD_VERSION__ !== "undefined" ? `v${__SD_VERSION__}` : "v2.1.0";
+const VERSION_LABEL = typeof __SD_VERSION__ !== "undefined" ? `v${__SD_VERSION__}` : "v2.2.0";
 const HOLD_DELAY_MS = 160;
 
 export function buildWindowsGpuCommand(preference = "default") {
@@ -74,7 +74,16 @@ export function formatStatusText(status, lang = "en") {
             ? t(code, "status.motionReactive")
             : t(code, "status.motionAmbient")
         : t(code, "status.motionSmooth");
-    return t(code, "status.webgl", { fps: status.fpsCap, motion });
+    const fpsDisplay =
+        status.overdriveMode || status.fpsCap === 0
+            ? status.measuredFps > 0
+                ? status.measuredFps
+                : t(code, "fps.max")
+            : status.fpsCap;
+    if (status.overdriveMode) {
+        return t(code, "status.overdrive", { fps: fpsDisplay, motion });
+    }
+    return t(code, "status.webgl", { fps: fpsDisplay, motion });
 }
 
 function isWindowsPlatform() {
@@ -810,7 +819,7 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
                 key: "fpsCap",
                 label: tr("field.fpsCap"),
                 options: FPS_CAPS,
-                labelMap: { 15: "15 FPS", 30: "30 FPS", 60: "60 FPS" }
+                labelMap: { 15: "15", 30: "30", 60: "60", 120: "120", 144: "144", 0: tr("fps.max") }
             }),
             buildRangeRow({
                 key: "blurPasses",
@@ -979,6 +988,11 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
                 key: "ecoMode",
                 label: tr("field.ecoMode"),
                 description: tr("field.ecoMode.desc")
+            }),
+            buildToggleRow({
+                key: "overdriveMode",
+                label: tr("field.overdriveMode"),
+                description: tr("field.overdriveMode.desc")
             }),
             buildSegmentedRow({
                 key: "gpuPreference",

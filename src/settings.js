@@ -7,7 +7,7 @@ import { DEFAULT_LANGUAGE, resolveLanguage } from "./i18n.js";
 export const SETTINGS_STORAGE_KEY = "chroma-glass:settings:v2";
 
 export const BG_MODES = Object.freeze(["dynamic", "static", "color", "off"]);
-export const FPS_CAPS = Object.freeze([15, 30, 60]);
+export const FPS_CAPS = Object.freeze([15, 30, 60, 120, 144, 0]);
 export const PROGRESS_STYLES = Object.freeze(["accent", "white"]);
 export const GPU_PREFERENCES = Object.freeze(["default", "low-power", "high-performance"]);
 
@@ -30,6 +30,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     progressBarStyle: "accent",
     glassOpacity: 0.22,
     ecoMode: false,
+    overdriveMode: false,
     gpuPreference: "default"
 });
 
@@ -52,7 +53,8 @@ export const PRESETS = Object.freeze([
             enhancedPlayerBar: true,
             progressBarStyle: "accent",
             glassOpacity: 0.22,
-            ecoMode: false
+            ecoMode: false,
+            overdriveMode: false
         })
     }),
     Object.freeze({
@@ -73,7 +75,8 @@ export const PRESETS = Object.freeze([
             enhancedPlayerBar: true,
             progressBarStyle: "accent",
             glassOpacity: 0.28,
-            ecoMode: false
+            ecoMode: false,
+            overdriveMode: false
         })
     }),
     Object.freeze({
@@ -94,7 +97,8 @@ export const PRESETS = Object.freeze([
             enhancedPlayerBar: true,
             progressBarStyle: "accent",
             glassOpacity: 0.16,
-            ecoMode: false
+            ecoMode: false,
+            overdriveMode: false
         })
     }),
     Object.freeze({
@@ -115,7 +119,8 @@ export const PRESETS = Object.freeze([
             enhancedPlayerBar: true,
             progressBarStyle: "white",
             glassOpacity: 0.24,
-            ecoMode: false
+            ecoMode: false,
+            overdriveMode: false
         })
     }),
     Object.freeze({
@@ -136,7 +141,8 @@ export const PRESETS = Object.freeze([
             enhancedPlayerBar: true,
             progressBarStyle: "white",
             glassOpacity: 0.32,
-            ecoMode: false
+            ecoMode: false,
+            overdriveMode: false
         })
     }),
     Object.freeze({
@@ -158,7 +164,30 @@ export const PRESETS = Object.freeze([
             showYearLine: false,
             progressBarStyle: "white",
             glassOpacity: 0.42,
-            ecoMode: true
+            ecoMode: true,
+            overdriveMode: false
+        })
+    }),
+    Object.freeze({
+        id: "overdrive",
+        swatches: Object.freeze(["#FF3D7F", "#FF7A45", "#FFD166"]),
+        settings: Object.freeze({
+            bgMode: "dynamic",
+            fpsCap: 0,
+            blurPasses: 8,
+            saturation: 1.85,
+            brightness: 0.42,
+            vignette: 0.32,
+            musicReactive: true,
+            motionIntensity: 1.65,
+            reactiveUiGlow: true,
+            filmGrain: true,
+            npvCanvasStyle: true,
+            enhancedPlayerBar: true,
+            progressBarStyle: "accent",
+            glassOpacity: 0.18,
+            ecoMode: false,
+            overdriveMode: true
         })
     })
 ]);
@@ -189,6 +218,12 @@ export function sanitizeSettings(raw) {
     const gpuPreference = GPU_PREFERENCES.includes(src.gpuPreference)
         ? src.gpuPreference
         : DEFAULT_SETTINGS.gpuPreference;
+    const ecoMode = typeof src.ecoMode === "boolean" ? src.ecoMode : DEFAULT_SETTINGS.ecoMode;
+    const overdriveMode = ecoMode
+        ? false
+        : typeof src.overdriveMode === "boolean"
+          ? src.overdriveMode
+          : DEFAULT_SETTINGS.overdriveMode;
 
     return {
         bgMode,
@@ -209,7 +244,8 @@ export function sanitizeSettings(raw) {
         reactiveUiGlow: typeof src.reactiveUiGlow === "boolean" ? src.reactiveUiGlow : DEFAULT_SETTINGS.reactiveUiGlow,
         progressBarStyle,
         glassOpacity: roundTo(clampNumber(src.glassOpacity, 0.1, 0.42, DEFAULT_SETTINGS.glassOpacity), 2),
-        ecoMode: typeof src.ecoMode === "boolean" ? src.ecoMode : DEFAULT_SETTINGS.ecoMode,
+        ecoMode,
+        overdriveMode,
         gpuPreference
     };
 }
@@ -230,7 +266,7 @@ export function detectActivePreset(settings) {
 export function exportSettingsJson(settings) {
     return JSON.stringify(
         {
-            chromaGlass: "2.1",
+            chromaGlass: "2.2",
             settings: sanitizeSettings(settings)
         },
         null,
@@ -299,6 +335,8 @@ export function applySettingsToDom(settings, root = globalThis.document?.documen
     if (dataset.sdBgMode !== effectiveBg) dataset.sdBgMode = effectiveBg;
     const ecoVal = s.ecoMode ? "1" : "0";
     if (dataset.sdEco !== ecoVal) dataset.sdEco = ecoVal;
+    const overdriveVal = !s.ecoMode && s.overdriveMode ? "1" : "0";
+    if (dataset.sdOverdrive !== overdriveVal) dataset.sdOverdrive = overdriveVal;
     const npvVal = !s.ecoMode && s.npvCanvasStyle ? "1" : "0";
     if (dataset.sdNpvCanvas !== npvVal) dataset.sdNpvCanvas = npvVal;
     const playerVal = !s.ecoMode && s.enhancedPlayerBar ? "1" : "0";
@@ -333,7 +371,13 @@ export function createSettingsStore(storage = globalThis.localStorage) {
             return { ...current };
         },
         update(patch) {
-            const next = sanitizeSettings({ ...current, ...(patch || {}) });
+            const incoming = patch && typeof patch === "object" ? { ...patch } : {};
+            if (incoming.overdriveMode === true && incoming.ecoMode !== true) {
+                incoming.ecoMode = false;
+            } else if (incoming.ecoMode === true && incoming.overdriveMode !== true) {
+                incoming.overdriveMode = false;
+            }
+            const next = sanitizeSettings({ ...current, ...incoming });
             const changed = Object.keys(DEFAULT_SETTINGS).some((k) => next[k] !== current[k]);
             if (!changed) return { ...current };
             current = saveSettings(next, storage);

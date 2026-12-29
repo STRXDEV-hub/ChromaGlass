@@ -96,3 +96,45 @@ test("buildWindowsGpuCommand maps GPU preference to Windows registry flags", () 
     assert.ok(buildWindowsGpuCommand("default").includes('GpuPreference=0;'));
     assert.ok(buildWindowsGpuCommand("low-power").includes("Spotify.exe"));
 });
+
+test("formatStatusText handles Overdrive Mode and uncapped Max FPS", () => {
+    assert.equal(
+        formatStatusText({
+            bgMode: "dynamic",
+            overdriveMode: true,
+            fpsCap: 0,
+            measuredFps: 120,
+            suspended: false,
+            suspendReasons: [],
+            musicReactive: true,
+            trackAnalyzed: true
+        }),
+        "Overdrive • 120 FPS • Music-Reactive"
+    );
+    assert.equal(
+        formatStatusText({
+            bgMode: "dynamic",
+            overdriveMode: true,
+            fpsCap: 0,
+            measuredFps: 0,
+            suspended: false,
+            suspendReasons: [],
+            musicReactive: false,
+            trackAnalyzed: false
+        }),
+        "Overdrive • Max FPS • Smooth Warp"
+    );
+    assert.equal(
+        formatStatusText({
+            bgMode: "dynamic",
+            overdriveMode: false,
+            fpsCap: 0,
+            measuredFps: 144,
+            suspended: false,
+            suspendReasons: [],
+            musicReactive: false,
+            trackAnalyzed: false
+        }),
+        "WebGL • 144 FPS • Smooth Warp"
+    );
+});

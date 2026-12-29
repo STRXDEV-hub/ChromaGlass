@@ -23,13 +23,17 @@ import { SuspendController } from "./compat.js";
 
 const COVER_CACHE_MAX = 24;
 const ECO_COVER_CACHE_MAX = 4;
-const MAX_BACKING_PIXELS = 260000;
+const MAX_BACKING_PIXELS = 360000;
+const OVERDRIVE_BACKING_PIXELS = 2073600;
 const MIN_BACKING_W = 280;
 const MIN_BACKING_H = 160;
-const TRANSITION_MS = 1050;
-const PAUSED_FPS = 10;
-const PULSE_INTERVAL_MS = 85;
+const TRANSITION_MS = 850;
+const OVERDRIVE_TRANSITION_MS = 550;
+const PAUSED_FPS = 12;
+const PULSE_INTERVAL_MS = 50;
+const OVERDRIVE_PULSE_INTERVAL_MS = 16;
 const PULSE_MIN_DELTA = 0.025;
+const FPS_SAMPLE_WINDOW_MS = 600;
 
 export function resolveBgMode(settingsMode, kawarpFailed, ecoMode = false) {
     if (ecoMode) {
@@ -133,6 +137,10 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
     let transitionUntilMs = 0;
     let running = false;
     let renderErrorCount = 0;
+    let measuredFps = 0;
+    let lastEmittedFps = 0;
+    let fpsWindowStart = 0;
+    let fpsFrameCount = 0;
     const MAX_RENDER_ERRORS = 3;
 
     let currentCoverUrl = null;
@@ -258,14 +266,53 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
         }, 150);
     }
 
+    function isOverdrive() {
+        return Boolean(activeSettings.overdriveMode) && !activeSettings.ecoMode;
+    }
+
+    function getTransitionMs() {
+        return isOverdrive() ? OVERDRIVE_TRANSITION_MS : TRANSITION_MS;
+    }
+
+    function getEffectiveGpuPreference(s = activeSettings) {
+        const pref = s.gpuPreference || "default";
+        if (!s.ecoMode && s.overdriveMode && pref === "default") {
+            return "high-performance";
+        }
+        return pref;
+    }
+
+    function encodeDataUrlFromImageData(imageData) {
+        if (!imageData || !imageData.width || !imageData.height) return null;
+        try {
+            const { canvas: dc, ctx: cx, ephemeral } = getDecodeContext(imageData.width);
+            if (!dc || !cx) return null;
+            if (dc.width !== imageData.width || dc.height !== imageData.height) {
+                dc.width = imageData.width;
+                dc.height = imageData.height;
+            }
+            cx.putImageData(imageData, 0, 0);
+            const url = dc.toDataURL("image/jpeg", 0.84);
+            if (ephemeral) {
+                dc.width = 1;
+                dc.height = 1;
+            }
+            return url;
+        } catch {
+            return null;
+        }
+    }
+
     function fitCanvas() {
         if (!canvasEl) return;
         const w = window.innerWidth || 1280;
         const h = window.innerHeight || 720;
         const dpr = Math.min(2, window.devicePixelRatio || 1);
-        let pw = (w * dpr) / 2;
-        let ph = (h * dpr) / 2;
-        const cap = Math.sqrt(MAX_BACKING_PIXELS / Math.max(1, pw * ph));
+        const overdrive = isOverdrive();
+        let pw = overdrive ? w * dpr : (w * dpr) / 2;
+        let ph = overdrive ? h * dpr : (h * dpr) / 2;
+        const maxPixels = overdrive ? OVERDRIVE_BACKING_PIXELS : MAX_BACKING_PIXELS;
+        const cap = Math.sqrt(maxPixels / Math.max(1, pw * ph));
         if (cap < 1) {
             pw *= cap;
             ph *= cap;
@@ -377,7 +424,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
         ensureDom();
         fitCanvas();
         const s = activeSettings;
-        const pref = s.gpuPreference || "default";
+        const pref = getEffectiveGpuPreference(s);
         activeGpuPreference = pref;
 
         // Intercept canvas.getContext so @kawarp/core respects user's gpuPreference
@@ -418,12 +465,12 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
                 kawarp.loadFromImageData(currentImageData);
                 appliedKawarpUrl = currentCoverUrl;
                 hasLoadedRealCover = true;
-                kawarp.transitionDuration = TRANSITION_MS;
+                kawarp.transitionDuration = getTransitionMs();
             } else if (currentDataUrl) {
                 kawarp.loadBase64(currentDataUrl).catch(() => {});
                 appliedKawarpUrl = currentCoverUrl;
                 hasLoadedRealCover = true;
-                kawarp.transitionDuration = TRANSITION_MS;
+                kawarp.transitionDuration = getTransitionMs();
             }
             emitStatus();
             return kawarp;
@@ -462,7 +509,8 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
             kawarp.renderFrame(motionClock.time);
 
             if (s.reactiveUiGlow && !reducedMotionQuery.matches && playing) {
-                if (nowMs - lastPulseMs >= PULSE_INTERVAL_MS) {
+                const pulseInterval = isOverdrive() ? OVERDRIVE_PULSE_INTERVAL_MS : PULSE_INTERVAL_MS;
+                if (nowMs - lastPulseMs >= pulseInterval) {
                     lastPulseMs = nowMs;
                     const pulse = Math.min(1, Math.max(0, (motionClock.energy - 0.14) * 1.16));
                     writePulse(pulse);
@@ -482,18 +530,40 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
     function loop(nowMs) {
         if (!running) return;
         rafId = requestAnimationFrame(loop);
+        const overdrive = isOverdrive();
         const inTransition = nowMs < transitionUntilMs;
-        const targetFps = inTransition
-            ? Math.max(activeSettings.fpsCap || 30, 30)
-            : lastPlaying
-              ? Math.max(15, activeSettings.fpsCap || 30)
-              : PAUSED_FPS;
-        const frameBudget = 1000 / targetFps;
-        if (lastFrameMs > 0 && nowMs - lastFrameMs < frameBudget - 1) return;
+        if (!overdrive) {
+            const fpsSetting = activeSettings.fpsCap;
+            const uncapped = fpsSetting === 0;
+            if (!uncapped || (!lastPlaying && !inTransition)) {
+                const targetFps = inTransition
+                    ? Math.max(fpsSetting || 60, 60)
+                    : lastPlaying
+                      ? Math.max(15, fpsSetting || 30)
+                      : PAUSED_FPS;
+                const frameBudget = 1000 / targetFps;
+                if (lastFrameMs > 0 && nowMs - lastFrameMs < frameBudget - 0.75) return;
+            }
+        }
         lastFrameMs = nowMs;
         try {
             renderFrameNow(nowMs);
             renderErrorCount = 0;
+            if (fpsWindowStart === 0) {
+                fpsWindowStart = nowMs;
+                fpsFrameCount = 0;
+            }
+            fpsFrameCount++;
+            const elapsed = nowMs - fpsWindowStart;
+            if (elapsed >= FPS_SAMPLE_WINDOW_MS) {
+                measuredFps = Math.round((fpsFrameCount * 1000) / elapsed);
+                fpsWindowStart = nowMs;
+                fpsFrameCount = 0;
+                if (Math.abs(measuredFps - lastEmittedFps) >= 3) {
+                    lastEmittedFps = measuredFps;
+                    emitStatus();
+                }
+            }
         } catch (err) {
             renderErrorCount++;
             if (renderErrorCount === 1) {
@@ -531,6 +601,10 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
             cancelAnimationFrame(rafId);
             rafId = null;
         }
+        measuredFps = 0;
+        lastEmittedFps = 0;
+        fpsWindowStart = 0;
+        fpsFrameCount = 0;
         resetPulseVars();
     }
 
@@ -584,6 +658,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
         currentDataUrl = dataUrl;
         currentImageData = imageData || null;
         const s = activeSettings;
+        const transMs = getTransitionMs();
         if (kawarp) {
             if (sourceUrl && sourceUrl === appliedKawarpUrl) {
                 // Already uploaded to WebGL; avoid restarting a redundant crossfade.
@@ -594,7 +669,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
                     if (kawarp.tintIntensity !== targetTint) {
                         kawarp.tintIntensity = targetTint;
                     }
-                    kawarp.transitionDuration = instant ? 0 : TRANSITION_MS;
+                    kawarp.transitionDuration = instant ? 0 : transMs;
 
                     if (imageData && typeof kawarp.loadFromImageData === "function") {
                         kawarp.loadFromImageData(imageData);
@@ -602,27 +677,27 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
                         hasLoadedRealCover = true;
                         lastPlaying = true;
                         if (!instant) {
-                            transitionUntilMs = performance.now() + TRANSITION_MS + 120;
+                            transitionUntilMs = performance.now() + transMs + 120;
                         }
                         renderFrameNow(performance.now());
-                        kawarp.transitionDuration = TRANSITION_MS;
+                        kawarp.transitionDuration = transMs;
                     } else if (dataUrl) {
                         appliedKawarpUrl = sourceUrl;
                         kawarp.loadBase64(dataUrl).then(() => {
                             hasLoadedRealCover = true;
                             lastPlaying = true;
                             if (!instant) {
-                                transitionUntilMs = performance.now() + TRANSITION_MS + 120;
+                                transitionUntilMs = performance.now() + transMs + 120;
                             }
                             renderFrameNow(performance.now());
-                            kawarp.transitionDuration = TRANSITION_MS;
+                            kawarp.transitionDuration = transMs;
                         }).catch(() => {
-                            kawarp.transitionDuration = TRANSITION_MS;
+                            kawarp.transitionDuration = transMs;
                         });
                     }
                 } catch {
                     try {
-                        kawarp.transitionDuration = TRANSITION_MS;
+                        kawarp.transitionDuration = transMs;
                     } catch {
                         /* ignore */
                     }
@@ -633,8 +708,12 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
         }
 
         if (getEffectiveMode() === "static") {
-            crossfadeStaticSlide(dataUrl);
-        } else if (activeStaticSlide) {
+            const slideUrl = dataUrl || (imageData ? encodeDataUrlFromImageData(imageData) : null);
+            if (slideUrl) {
+                currentDataUrl = slideUrl;
+                crossfadeStaticSlide(slideUrl);
+            }
+        } else if (activeStaticSlide && dataUrl) {
             activeStaticSlide.style.setProperty("--sd-cover-image", `url("${dataUrl}")`);
         }
     }
@@ -685,7 +764,8 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
                 cx.clearRect(0, 0, size, size);
                 cx.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
 
-                const dataUrl = isEco ? null : dc.toDataURL("image/jpeg", 0.84);
+                const needDataUrl = !isEco && getEffectiveMode() === "static";
+                const dataUrl = needDataUrl ? dc.toDataURL("image/jpeg", 0.84) : null;
                 let imageData = null;
                 let palette = null;
                 let fallbackHex = null;
@@ -746,10 +826,12 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
 
     function applySettings(settings) {
         const prevEco = Boolean(activeSettings.ecoMode);
-        const prevGpuPref = activeSettings.gpuPreference || "default";
+        const prevOverdrive = isOverdrive();
+        const prevEffectiveGpu = activeGpuPreference;
         activeSettings = settings || getSettings();
         const nextEco = Boolean(activeSettings.ecoMode);
-        const nextGpuPref = activeSettings.gpuPreference || "default";
+        const nextOverdrive = isOverdrive();
+        const nextEffectiveGpu = getEffectiveGpuPreference(activeSettings);
         ensureDom();
 
         if (nextEco) {
@@ -761,12 +843,12 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
             return;
         }
 
-        const gpuChanged = nextGpuPref !== prevGpuPref || (kawarp && nextGpuPref !== activeGpuPreference);
+        const gpuChanged = nextEffectiveGpu !== prevEffectiveGpu;
         if (gpuChanged) {
             kawarpFailed = false;
             suspend.set("error", false);
             destroyKawarp({ loseContext: true });
-            gpuInfo = { ...gpuInfo, preference: nextGpuPref };
+            gpuInfo = { ...gpuInfo, preference: nextEffectiveGpu };
         }
 
         if (prevEco && !nextEco && currentCoverUrl && !currentDataUrl && !currentImageData) {
@@ -774,14 +856,22 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
             setCoverUrl(currentCoverUrl, { needsFallbackColor: false });
         }
 
+        if (nextOverdrive !== prevOverdrive) {
+            fitCanvas();
+        }
+
         if (kawarp) {
             try {
                 if (kawarp.blurPasses !== activeSettings.blurPasses) kawarp.blurPasses = activeSettings.blurPasses;
                 if (kawarp.saturation !== 1.5) kawarp.saturation = 1.5;
+                kawarp.transitionDuration = getTransitionMs();
                 kawarp.tintIntensity = computeTintIntensity(currentAccentHex);
             } catch {
                 /* ignore */
             }
+        }
+        if (getEffectiveMode() === "static" && !currentDataUrl && currentImageData) {
+            currentDataUrl = encodeDataUrlFromImageData(currentImageData);
         }
         if (getEffectiveMode() === "static" && currentDataUrl && !activeStaticSlide) {
             crossfadeStaticSlide(currentDataUrl);
@@ -801,6 +891,8 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
         return {
             bgMode: getEffectiveMode(),
             ecoMode: Boolean(s.ecoMode),
+            overdriveMode: isOverdrive(),
+            measuredFps,
             gpuPreference: s.gpuPreference || "default",
             gpuInfo: { ...gpuInfo },
             running,
@@ -810,7 +902,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
             trackAnalyzed: currentTrackMotion !== null,
             musicReactive: s.musicReactive,
             kawarpFailed,
-            hasCover: Boolean(currentDataUrl),
+            hasCover: Boolean(currentImageData || currentDataUrl),
             coverUrl: currentCoverUrl
         };
     }

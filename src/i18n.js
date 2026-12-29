@@ -33,6 +33,7 @@ const DICT = {
 
         "field.style": "Style",
         "field.fpsCap": "WebGL FPS Cap",
+        "fps.max": "Max",
         "field.blurPasses": "Blur Intensity",
         "field.blurPasses.val": "{v} passes",
         "field.saturation": "Saturation",
@@ -62,6 +63,8 @@ const DICT = {
 
         "field.ecoMode": "Ultra Eco Mode (Lighter than Stock)",
         "field.ecoMode.desc": "Kills WebGL, Canvas autoplay videos, all CSS animations/blur/shadows, decorative merch/artist bloat, API polling, and enables content-visibility.",
+        "field.overdriveMode": "Overdrive Mode (Max GPU / Native FPS)",
+        "field.overdriveMode.desc": "Uncaps frame rate to native monitor Hz (120/144/240+), raises WebGL resolution up to 1080p, enables 60Hz reactive glow, and prefers discrete GPU.",
         "field.gpuPreference": "WebGL GPU Preference",
         "gpu.default": "Auto",
         "gpu.lowPower": "Integrated (iGPU)",
@@ -75,6 +78,8 @@ const DICT = {
         "gpu.openWinSettings": "Windows Graphics Settings",
         "preset.eco.name": "Ultra Eco",
         "preset.eco.desc": "Minimum RAM/CPU/GPU — even lighter than stock Spotify.",
+        "preset.overdrive.name": "Overdrive",
+        "preset.overdrive.desc": "Uncapped native Hz, 1080p WebGL blur, vivid glow, and discrete GPU.",
 
         "preset.spatial.name": "Spatial Glass",
         "preset.spatial.desc": "Balanced Liquid Glass depth, accent glow, and soft film grain.",
@@ -121,7 +126,8 @@ const DICT = {
         "status.motionReactive": "Music-Reactive",
         "status.motionAmbient": "Ambient Drift",
         "status.motionSmooth": "Smooth Warp",
-        "status.webgl": "WebGL • {fps} FPS • {motion}"
+        "status.webgl": "WebGL • {fps} FPS • {motion}",
+        "status.overdrive": "Overdrive • {fps} FPS • {motion}"
     },
     uk: {
         "tabs.background": "Фон",
@@ -142,6 +148,7 @@ const DICT = {
 
         "field.style": "Стиль фону",
         "field.fpsCap": "Ліміт FPS WebGL",
+        "fps.max": "Макс",
         "field.blurPasses": "Інтенсивність розмиття",
         "field.blurPasses.val": "{v} прох.",
         "field.saturation": "Насиченість",
@@ -171,6 +178,8 @@ const DICT = {
 
         "field.ecoMode": "Ультра-Еко (легше за стоковий Spotify)",
         "field.ecoMode.desc": "Вимикає WebGL, авто-відео Canvas, усі анімації/blur/тіні, зайві декоративні блоки, фонові запити та вмикає content-visibility.",
+        "field.overdriveMode": "Овердрайв (Макс. GPU / Нативний FPS)",
+        "field.overdriveMode.desc": "Знімає ліміт FPS до частоти монітора (120/144/240+), піднімає WebGL до 1080p, прискорює світіння та автоматично обирає дискретну відеокарту.",
         "field.gpuPreference": "Вибір відеокарти для WebGL",
         "gpu.default": "Авто",
         "gpu.lowPower": "Вбудована (iGPU)",
@@ -184,6 +193,8 @@ const DICT = {
         "gpu.openWinSettings": "Налаштування графіки Windows",
         "preset.eco.name": "Ультра-Еко",
         "preset.eco.desc": "Мінімум RAM/CPU/GPU — ще легше за звичайний Spotify.",
+        "preset.overdrive.name": "Овердрайв",
+        "preset.overdrive.desc": "Без ліміту FPS, 1080p WebGL-блюр, швидке світіння та dGPU.",
 
         "preset.spatial.name": "Spatial Glass",
         "preset.spatial.desc": "Баланс глибини Liquid Glass, акцентного сяйва та легкого зерна.",
@@ -230,7 +241,8 @@ const DICT = {
         "status.motionReactive": "Музично-реактивний",
         "status.motionAmbient": "Плавний дрейф",
         "status.motionSmooth": "М’яка хвиля",
-        "status.webgl": "WebGL • {fps} FPS • {motion}"
+        "status.webgl": "WebGL • {fps} FPS • {motion}",
+        "status.overdrive": "Overdrive • {fps} FPS • {motion}"
     },
     de: {
         "tabs.background": "Hintergrund",
@@ -251,6 +263,7 @@ const DICT = {
 
         "field.style": "Stil",
         "field.fpsCap": "WebGL FPS-Limit",
+        "fps.max": "Max",
         "field.blurPasses": "Unschärfe",
         "field.blurPasses.val": "{v} Stufen",
         "field.saturation": "Sättigung",
@@ -280,6 +293,8 @@ const DICT = {
 
         "field.ecoMode": "Ultra-Eco-Modus (leichter als Standard)",
         "field.ecoMode.desc": "Deaktiviert WebGL, Canvas-Videos, alle CSS-Animationen/Blur/Schatten, Deko-Blöcke, API-Polling und aktiviert content-visibility.",
+        "field.overdriveMode": "Overdrive-Modus (Max. GPU / Native FPS)",
+        "field.overdriveMode.desc": "Hebt das FPS-Limit auf native Monitor-Hz (120/144/240+), erhöht WebGL auf 1080p, beschleunigt Glow-Updates und bevorzugt die dGPU.",
         "field.gpuPreference": "WebGL-GPU-Auswahl",
         "gpu.default": "Auto",
         "gpu.lowPower": "Integriert (iGPU)",
@@ -293,6 +308,8 @@ const DICT = {
         "gpu.openWinSettings": "Windows-Grafikeinstellungen",
         "preset.eco.name": "Ultra Eco",
         "preset.eco.desc": "Minimale RAM/CPU/GPU-Last — leichter als Standard-Spotify.",
+        "preset.overdrive.name": "Overdrive",
+        "preset.overdrive.desc": "Unbegrenzte Hz, 1080p-WebGL-Blur, schneller Glow und dGPU.",
 
         "preset.spatial.name": "Spatial Glass",
         "preset.spatial.desc": "Ausgewogene Liquid-Glass-Tiefe, Schein und feines Filmkorn.",
@@ -339,7 +356,8 @@ const DICT = {
         "status.motionReactive": "Musikreaktiv",
         "status.motionAmbient": "Sanfter Drift",
         "status.motionSmooth": "Weiche Welle",
-        "status.webgl": "WebGL • {fps} FPS • {motion}"
+        "status.webgl": "WebGL • {fps} FPS • {motion}",
+        "status.overdrive": "Overdrive • {fps} FPS • {motion}"
     },
     es: {
         "tabs.background": "Fondo",
@@ -360,6 +378,7 @@ const DICT = {
 
         "field.style": "Estilo",
         "field.fpsCap": "Límite FPS WebGL",
+        "fps.max": "Máx",
         "field.blurPasses": "Intensidad de blur",
         "field.blurPasses.val": "{v} pasos",
         "field.saturation": "Saturación",
@@ -389,6 +408,8 @@ const DICT = {
 
         "field.ecoMode": "Modo Ultra Eco (más ligero que stock)",
         "field.ecoMode.desc": "Desactiva WebGL, vídeos Canvas, animaciones/blur/sombras CSS, bloques decorativos, polling de API y activa content-visibility.",
+        "field.overdriveMode": "Modo Overdrive (Máx. GPU / FPS nativos)",
+        "field.overdriveMode.desc": "Libera los FPS a los Hz del monitor (120/144/240+), sube WebGL a 1080p, acelera el brillo reactivo y prefiere la GPU dedicada.",
         "field.gpuPreference": "Preferencia de GPU WebGL",
         "gpu.default": "Auto",
         "gpu.lowPower": "Integrada (iGPU)",
@@ -402,6 +423,8 @@ const DICT = {
         "gpu.openWinSettings": "Configuración gráfica de Windows",
         "preset.eco.name": "Ultra Eco",
         "preset.eco.desc": "Mínimo RAM/CPU/GPU — más ligero que Spotify original.",
+        "preset.overdrive.name": "Overdrive",
+        "preset.overdrive.desc": "Hz nativos sin límite, blur WebGL 1080p, brillo ágil y dGPU.",
 
         "preset.spatial.name": "Spatial Glass",
         "preset.spatial.desc": "Profundidad Liquid Glass equilibrada, brillo y grano sutil.",
@@ -448,7 +471,8 @@ const DICT = {
         "status.motionReactive": "Reactivo",
         "status.motionAmbient": "Deriva suave",
         "status.motionSmooth": "Onda fluida",
-        "status.webgl": "WebGL • {fps} FPS • {motion}"
+        "status.webgl": "WebGL • {fps} FPS • {motion}",
+        "status.overdrive": "Overdrive • {fps} FPS • {motion}"
     },
     pl: {
         "tabs.background": "Tło",
@@ -469,6 +493,7 @@ const DICT = {
 
         "field.style": "Styl",
         "field.fpsCap": "Limit FPS WebGL",
+        "fps.max": "Maks",
         "field.blurPasses": "Siła rozmycia",
         "field.blurPasses.val": "{v} przeb.",
         "field.saturation": "Nasycenie",
@@ -498,6 +523,8 @@ const DICT = {
 
         "field.ecoMode": "Tryb Ultra Eco (lżejszy niż stock)",
         "field.ecoMode.desc": "Wyłącza WebGL, wideo Canvas, wszystkie animacje/blur/cienie CSS, ozdobne sekcje, polling API i włącza content-visibility.",
+        "field.overdriveMode": "Tryb Overdrive (Maks. GPU / Natywne FPS)",
+        "field.overdriveMode.desc": "Zdejmuje limit FPS do Hz monitora (120/144/240+), podnosi WebGL do 1080p, przyspiesza poświatę i preferuje dedykowane GPU.",
         "field.gpuPreference": "Wybór karty GPU dla WebGL",
         "gpu.default": "Auto",
         "gpu.lowPower": "Zintegrowana (iGPU)",
@@ -511,6 +538,8 @@ const DICT = {
         "gpu.openWinSettings": "Ustawienia grafiki Windows",
         "preset.eco.name": "Ultra Eco",
         "preset.eco.desc": "Minimum RAM/CPU/GPU — lżej niż zwykłe Spotify.",
+        "preset.overdrive.name": "Overdrive",
+        "preset.overdrive.desc": "Natywne Hz bez limitu, blur WebGL 1080p, szybki blask i dGPU.",
 
         "preset.spatial.name": "Spatial Glass",
         "preset.spatial.desc": "Wyważona głębia Liquid Glass, blask i lekkie ziarno.",
@@ -557,7 +586,8 @@ const DICT = {
         "status.motionReactive": "Reaktywny",
         "status.motionAmbient": "Łagodny dryf",
         "status.motionSmooth": "Płynna fala",
-        "status.webgl": "WebGL • {fps} FPS • {motion}"
+        "status.webgl": "WebGL • {fps} FPS • {motion}",
+        "status.overdrive": "Overdrive • {fps} FPS • {motion}"
     }
 };
 

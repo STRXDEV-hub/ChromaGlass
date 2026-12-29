@@ -24,7 +24,7 @@ function createMemoryStorage() {
 test("sanitizeSettings clamps out-of-range and invalid fields", () => {
     const clean = sanitizeSettings({
         bgMode: "invalid",
-        fpsCap: 144,
+        fpsCap: 999,
         blurPasses: 99,
         saturation: -2,
         brightness: 5,
@@ -160,13 +160,16 @@ test("v2.0 settings fields clamp and project to DOM correctly", () => {
 });
 
 test("presets match cleanly and export/import round-trips safely", () => {
-    assert.equal(PRESETS.length, 6);
+    assert.equal(PRESETS.length, 7);
     assert.equal(detectActivePreset(DEFAULT_SETTINGS), "spatial");
     const cinema = PRESETS.find((p) => p.id === "cinema");
     assert.equal(detectActivePreset({ ...DEFAULT_SETTINGS, ...cinema.settings }), "cinema");
     const eco = PRESETS.find((p) => p.id === "eco");
     assert.ok(eco);
     assert.equal(detectActivePreset({ ...DEFAULT_SETTINGS, ...eco.settings }), "eco");
+    const overdrive = PRESETS.find((p) => p.id === "overdrive");
+    assert.ok(overdrive);
+    assert.equal(detectActivePreset({ ...DEFAULT_SETTINGS, ...overdrive.settings }), "overdrive");
     assert.equal(detectActivePreset({ ...DEFAULT_SETTINGS, brightness: 0.77 }), null);
 
     const exported = exportSettingsJson({ ...DEFAULT_SETTINGS, ...cinema.settings, language: "pl" });
@@ -218,4 +221,44 @@ test("v2.1 Eco Mode and GPU preference sanitize and project cleanly", () => {
 
     applySettingsToDom({ ...DEFAULT_SETTINGS, bgMode: "color", ecoMode: true }, fakeRoot);
     assert.equal(fakeRoot.dataset.sdBgMode, "off");
+});
+
+test("v2.2 Overdrive Mode and High-FPS caps sanitize, enforce mutual exclusivity, and project to DOM", () => {
+    assert.equal(DEFAULT_SETTINGS.overdriveMode, false);
+    assert.equal(sanitizeSettings({ fpsCap: 120 }).fpsCap, 120);
+    assert.equal(sanitizeSettings({ fpsCap: 144 }).fpsCap, 144);
+    assert.equal(sanitizeSettings({ fpsCap: 0 }).fpsCap, 0);
+    assert.equal(sanitizeSettings({ fpsCap: 999 }).fpsCap, DEFAULT_SETTINGS.fpsCap);
+    assert.equal(sanitizeSettings({ fpsCap: null }).fpsCap, DEFAULT_SETTINGS.fpsCap);
+
+    // sanitizeSettings enforces ecoMode winning if both flags are true in raw config
+    const conflict = sanitizeSettings({ ecoMode: true, overdriveMode: true });
+    assert.equal(conflict.ecoMode, true);
+    assert.equal(conflict.overdriveMode, false);
+
+    // Store toggle enforces mutual exclusivity interactively
+    const storage = createMemoryStorage();
+    const store = createSettingsStore(storage);
+    store.update({ ecoMode: true });
+    assert.equal(store.get().ecoMode, true);
+    assert.equal(store.get().overdriveMode, false);
+    store.update({ overdriveMode: true });
+    assert.equal(store.get().overdriveMode, true);
+    assert.equal(store.get().ecoMode, false);
+    store.update({ ecoMode: true });
+    assert.equal(store.get().ecoMode, true);
+    assert.equal(store.get().overdriveMode, false);
+
+    const vars = new Map();
+    const fakeRoot = {
+        dataset: {},
+        style: {
+            getPropertyValue: (k) => vars.get(k) ?? "",
+            setProperty: (k, v) => vars.set(k, v)
+        }
+    };
+    applySettingsToDom({ ...DEFAULT_SETTINGS, overdriveMode: true, ecoMode: false }, fakeRoot);
+    assert.equal(fakeRoot.dataset.sdOverdrive, "1");
+    applySettingsToDom({ ...DEFAULT_SETTINGS, overdriveMode: true, ecoMode: true }, fakeRoot);
+    assert.equal(fakeRoot.dataset.sdOverdrive, "0");
 });

@@ -27,7 +27,7 @@ import { createBackgroundEngine } from "./background.js";
 import { createPlayerEnhancements, getCoverInfo, readDomNowPlayingCover } from "./playerEnhancements.js";
 import { createSettingsUI } from "./settingsUI.js";
 
-const VERSION = typeof __SD_VERSION__ !== "undefined" ? __SD_VERSION__ : "2.1.1";
+const VERSION = typeof __SD_VERSION__ !== "undefined" ? __SD_VERSION__ : "2.2.0";
 const COLOR_CACHE_MAX = 200;
 const PROBE_DELAYS_MS = [60, 180, 450, 900];
 const STALE_COVER_GUARD_MS = 650;
@@ -87,6 +87,17 @@ function boot() {
     document.documentElement.dataset.sdCompare = "0";
     document.documentElement.style.setProperty("--warning_message", " ");
 
+    function maybeClearHydrationProbes() {
+        if (
+            appliedCoverUrl &&
+            !previousTrackCoverUrl &&
+            activeTrackUri &&
+            accentResolvedForUri === activeTrackUri
+        ) {
+            clearProbeTimers();
+        }
+    }
+
     const background = createBackgroundEngine({
         getSettings: () => store.get(),
         onCoverPalette: (palette, coverUrl) => {
@@ -98,12 +109,14 @@ function boot() {
                 accentResolvedForUri = activeTrackUri;
                 applyAccentColor(palette.accent, activeTrackUri, palette);
             }
+            maybeClearHydrationProbes();
         },
         onFallbackColor: (hex, coverUrl) => {
             if (isValidHex(hex) && coverUrl === appliedCoverUrl && accentResolvedForUri !== activeTrackUri) {
                 accentResolvedForUri = activeTrackUri;
                 applyAccentColor(hex, activeTrackUri, currentCanvasPalette);
             }
+            maybeClearHydrationProbes();
         },
         onStatusChange: (status) => {
             settingsUI?.updateStatus(status);
@@ -240,7 +253,9 @@ function boot() {
                     const pal = await sp.colorExtractor(uri);
                     const hex = pickFromPalette(pal);
                     if (hex) {
-                        if (uri === activeTrackUri) applyAccentColor(hex, uri, background.getCoverPalette(appliedCoverUrl));
+                        if (uri === activeTrackUri && accentResolvedForUri !== uri) {
+                            applyAccentColor(hex, uri, background.getCoverPalette(appliedCoverUrl));
+                        }
                         return true;
                     }
                 }
@@ -248,7 +263,9 @@ function boot() {
                     const albumPal = await sp.colorExtractor(albumUri);
                     const hex = pickFromPalette(albumPal);
                     if (hex) {
-                        if (uri === activeTrackUri) applyAccentColor(hex, uri, background.getCoverPalette(appliedCoverUrl));
+                        if (uri === activeTrackUri && accentResolvedForUri !== uri) {
+                            applyAccentColor(hex, uri, background.getCoverPalette(appliedCoverUrl));
+                        }
                         return true;
                     }
                 }
@@ -265,7 +282,9 @@ function boot() {
                 );
                 const hex = res?.data?.trackUnion?.albumOfTrack?.coverArt?.extractedColors?.colorDark?.hex;
                 if (isValidHex(hex)) {
-                    if (uri === activeTrackUri) applyAccentColor(hex.trim(), uri, background.getCoverPalette(appliedCoverUrl));
+                    if (uri === activeTrackUri && accentResolvedForUri !== uri) {
+                        applyAccentColor(hex.trim(), uri, background.getCoverPalette(appliedCoverUrl));
+                    }
                     return true;
                 }
             }
@@ -274,7 +293,7 @@ function boot() {
         }
 
         const fallback = background.getCoverFallbackColor(coverUrl);
-        if (fallback && uri === activeTrackUri) {
+        if (fallback && uri === activeTrackUri && accentResolvedForUri !== uri) {
             applyAccentColor(fallback, uri, canvasPal);
             return true;
         }
@@ -442,6 +461,7 @@ function boot() {
                 .then((ok) => {
                     if (ok && reqUri === activeTrackUri) {
                         accentResolvedForUri = reqUri;
+                        maybeClearHydrationProbes();
                     }
                 })
                 .catch(() => {});
@@ -582,6 +602,7 @@ function boot() {
         resetSettings: () => store.reset(),
         setCompare: (next) => setCompareMode(next),
         setEcoMode: (next) => store.update({ ecoMode: Boolean(next) }),
+        setOverdriveMode: (next) => store.update({ overdriveMode: Boolean(next) }),
         setGpuPreference: (pref) => store.update({ gpuPreference: pref }),
         applyPreset: (id) => {
             const preset = getPresetById(id);
