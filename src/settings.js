@@ -143,20 +143,21 @@ export const PRESETS = Object.freeze([
         id: "eco",
         swatches: Object.freeze(["#63E2C6", "#22C55E", "#0F172A"]),
         settings: Object.freeze({
-            bgMode: "color",
+            bgMode: "off",
             fpsCap: 15,
             blurPasses: 4,
-            saturation: 1.35,
-            brightness: 0.36,
-            vignette: 0.35,
+            saturation: 1.0,
+            brightness: 0.3,
+            vignette: 0,
             musicReactive: false,
-            motionIntensity: 0.8,
+            motionIntensity: 0.5,
             reactiveUiGlow: false,
             filmGrain: false,
-            npvCanvasStyle: true,
-            enhancedPlayerBar: true,
+            npvCanvasStyle: false,
+            enhancedPlayerBar: false,
+            showYearLine: false,
             progressBarStyle: "white",
-            glassOpacity: 0.3,
+            glassOpacity: 0.42,
             ecoMode: true
         })
     })
@@ -294,13 +295,13 @@ export function applySettingsToDom(settings, root = globalThis.document?.documen
     const s = sanitizeSettings(settings);
     const dataset = root.dataset || {};
 
-    const effectiveBg = s.ecoMode ? (s.bgMode === "off" ? "off" : "color") : s.bgMode;
+    const effectiveBg = s.ecoMode ? "off" : s.bgMode;
     if (dataset.sdBgMode !== effectiveBg) dataset.sdBgMode = effectiveBg;
     const ecoVal = s.ecoMode ? "1" : "0";
     if (dataset.sdEco !== ecoVal) dataset.sdEco = ecoVal;
-    const npvVal = s.npvCanvasStyle ? "1" : "0";
+    const npvVal = !s.ecoMode && s.npvCanvasStyle ? "1" : "0";
     if (dataset.sdNpvCanvas !== npvVal) dataset.sdNpvCanvas = npvVal;
-    const playerVal = s.enhancedPlayerBar ? "1" : "0";
+    const playerVal = !s.ecoMode && s.enhancedPlayerBar ? "1" : "0";
     if (dataset.sdPlayerEnhanced !== playerVal) dataset.sdPlayerEnhanced = playerVal;
     if ("sdZen" in dataset) delete dataset.sdZen;
     const grainVal = !s.ecoMode && s.filmGrain ? "1" : "0";

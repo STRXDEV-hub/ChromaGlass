@@ -208,12 +208,14 @@ test("v2.1 Eco Mode and GPU preference sanitize and project cleanly", () => {
             setProperty: (k, v) => vars.set(k, v)
         }
     };
-    applySettingsToDom({ ...DEFAULT_SETTINGS, bgMode: "dynamic", ecoMode: true, filmGrain: true, reactiveUiGlow: true }, fakeRoot);
+    applySettingsToDom({ ...DEFAULT_SETTINGS, bgMode: "dynamic", ecoMode: true, filmGrain: true, reactiveUiGlow: true, npvCanvasStyle: true, enhancedPlayerBar: true }, fakeRoot);
     assert.equal(fakeRoot.dataset.sdEco, "1");
-    assert.equal(fakeRoot.dataset.sdBgMode, "color");
+    assert.equal(fakeRoot.dataset.sdBgMode, "off");
     assert.equal(fakeRoot.dataset.sdGrain, "0");
     assert.equal(fakeRoot.dataset.sdReactiveGlow, "0");
+    assert.equal(fakeRoot.dataset.sdNpvCanvas, "0");
+    assert.equal(fakeRoot.dataset.sdPlayerEnhanced, "0");
 
-    applySettingsToDom({ ...DEFAULT_SETTINGS, bgMode: "off", ecoMode: true }, fakeRoot);
+    applySettingsToDom({ ...DEFAULT_SETTINGS, bgMode: "color", ecoMode: true }, fakeRoot);
     assert.equal(fakeRoot.dataset.sdBgMode, "off");
 });

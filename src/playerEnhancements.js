@@ -300,8 +300,13 @@ export function createPlayerEnhancements({ getSettings }) {
         currentLineUri = "";
     }
 
+    function shouldShowYearLine() {
+        const s = getSettings();
+        return Boolean(s.showYearLine) && !s.ecoMode;
+    }
+
     function mountYearLine(html, trackUri) {
-        if (!getSettings().showYearLine || trackUri !== activeTrackUri) return false;
+        if (!shouldShowYearLine() || trackUri !== activeTrackUri) return false;
         const target = resolveYearLineTarget();
         if (!target?.container) return false;
         let node = document.getElementById("sd-track-year-line");
@@ -324,7 +329,7 @@ export function createPlayerEnhancements({ getSettings }) {
     }
 
     function renderYearLine(text, trackUri, retriesLeft = 12) {
-        if (!getSettings().showYearLine) {
+        if (!shouldShowYearLine()) {
             removeYearLine();
             return;
         }
@@ -346,7 +351,7 @@ export function createPlayerEnhancements({ getSettings }) {
     // Re-attach the line after Spotify's React render replaced or moved the
     // now-playing text nodes. Cheap no-op when the line is already in place.
     function ensureYearLineMounted() {
-        if (!getSettings().showYearLine || !currentLineHtml || currentLineUri !== activeTrackUri) return;
+        if (!shouldShowYearLine() || !currentLineHtml || currentLineUri !== activeTrackUri) return;
         const node = document.getElementById("sd-track-year-line");
         if (node?.isConnected) {
             const target = resolveYearLineTarget();
@@ -374,9 +379,13 @@ export function createPlayerEnhancements({ getSettings }) {
 
     function updateForTrack(coverInfo, { pulse = true } = {}) {
         activeTrackUri = coverInfo.uri;
+        if (getSettings().ecoMode) {
+            removeYearLine();
+            return;
+        }
         if (pulse) triggerTrackSwapPulse();
 
-        if (!getSettings().showYearLine) {
+        if (!shouldShowYearLine()) {
             removeYearLine();
             return;
         }
@@ -408,7 +417,7 @@ export function createPlayerEnhancements({ getSettings }) {
             const token = yearFetchToken;
             const tryFetch = (attempt) => {
                 fetchAlbumDate(reqAlbumUri).then((year) => {
-                    if (token !== yearFetchToken || reqUri !== activeTrackUri || !getSettings().showYearLine) return;
+                    if (token !== yearFetchToken || reqUri !== activeTrackUri || !shouldShowYearLine()) return;
                     if (year) {
                         renderYearLine(
                             `<span>${title}</span><span class="sd-year-dot"> • </span><span>${year}</span>`,
@@ -429,17 +438,23 @@ export function createPlayerEnhancements({ getSettings }) {
     }
 
     function syncVisibility() {
-        if (!getSettings().showYearLine) {
+        if (!shouldShowYearLine()) {
             removeYearLine();
         } else if (activeTrackUri) {
             updateForTrack(getCoverInfo(), { pulse: false });
         }
     }
 
+    function clearCaches() {
+        albumInfoCache.clear();
+        removeYearLine();
+    }
+
     return {
         updateForTrack,
         ensureYearLineMounted,
         syncVisibility,
+        clearCaches,
         dispose: () => {
             if (pulseTimer) clearTimeout(pulseTimer);
             removeYearLine();

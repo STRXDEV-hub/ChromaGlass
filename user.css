@@ -269,8 +269,28 @@ html[data-sd-bg-mode="off"] #sd-grain-layer {
     display: none;
 }
 
-/* ── Eco Mode / Resource Saver (zero WebGL VRAM, zero backdrop-filter) ──── */
+/* ── Ultra Eco Mode (lighter than stock Spotify: zero WebGL, video, anim, blur, shadows) ── */
 
+html[data-sd-eco="1"],
+html[data-sd-eco="1"] body {
+    background-color: #0b0b0e !important;
+    transition: none !important;
+}
+
+html[data-sd-eco="1"] *,
+html[data-sd-eco="1"] *::before,
+html[data-sd-eco="1"] *::after {
+    animation: none !important;
+    animation-duration: 0s !important;
+    transition: none !important;
+    transition-duration: 0s !important;
+    will-change: auto !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    text-shadow: none !important;
+}
+
+html[data-sd-eco="1"] #sd-bg-root,
 html[data-sd-eco="1"] #sd-kawarp-canvas,
 html[data-sd-eco="1"] #sd-static-layer,
 html[data-sd-eco="1"] #sd-grain-layer,
@@ -280,31 +300,79 @@ html[data-sd-eco="1"] [data-testid="now-playing-bar"]::before {
     display: none !important;
 }
 
-html[data-sd-eco="1"] :is(
-    [data-testid="now-playing-bar"],
-    #sd-topbar-pill,
-    .sd-topbar-pill,
-    #sd-settings-modal.sd-sp,
-    header[data-testid="topbar"] > div[style*="--background-base"],
-    section[data-testid="playlist-page"] [data-testid="tracklist-header"],
-    .main-contextMenu-menu,
-    .connect-device-list-container,
-    [data-tippy-root] .tippy-box,
-    div[role="menu"],
-    div[role="dialog"]:not(#sd-settings-modal)
-) {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
+/* Strip GPU shadows, filters, and masks across Spotify shell & artwork */
+html[data-sd-eco="1"] #Desktop_LeftSidebar_Id,
+html[data-sd-eco="1"] #main-view,
+html[data-sd-eco="1"] #Desktop_PanelContainer_Id {
+    background-color: #121216 !important;
+    border: 1px solid rgba(255, 255, 255, 0.06) !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
 }
 
-html[data-sd-eco="1"] [data-testid="now-playing-bar"],
+html[data-sd-eco="1"] [data-testid="now-playing-bar"] {
+    background: #101014 !important;
+    background-color: #101014 !important;
+    border: 1px solid rgba(255, 255, 255, 0.06) !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+}
+
 html[data-sd-eco="1"] #sd-topbar-pill,
-html[data-sd-eco="1"] .sd-topbar-pill {
-    background-color: rgba(12, 12, 18, 0.9) !important;
+html[data-sd-eco="1"] .sd-topbar-pill,
+html[data-sd-eco="1"] #sd-settings-modal.sd-sp {
+    background: #14141a !important;
+    background-color: #14141a !important;
+    box-shadow: none !important;
 }
 
-html[data-sd-eco="1"] #sd-settings-modal.sd-sp {
-    background: rgba(13, 13, 19, 0.97) !important;
+html[data-sd-eco="1"] :is(
+    .main-card-card,
+    .view-homeShortcutsGrid-shortcut,
+    .main-card-card img,
+    .main-cardImage-image,
+    #Desktop_PanelContainer_Id [data-testid="cover-art-image"],
+    [data-testid="now-playing-widget"] img,
+    .main-nowPlayingWidget-coverArt img,
+    .main-contextMenu-menu,
+    div[role="menu"],
+    div[role="dialog"]
+) {
+    box-shadow: none !important;
+    filter: none !important;
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+}
+
+/* Hide heavy decorative stock-Spotify Canvas videos & non-playback bloat */
+html[data-sd-eco="1"] :is(
+    aside video,
+    .canvasVideoContainerNPV,
+    [data-canvas-surface],
+    [data-testid="track-visual-enhancement"] video,
+    [data-testid="home-page"] video,
+    [data-testid="merch-card"],
+    [data-testid="live-events-card"],
+    [data-testid="about-artist-card"],
+    [data-testid="entity-header-background"],
+    .main-entityHeader-background,
+    [data-testid="background-image"],
+    .main-nowPlayingView-canvasVisualEnhancement video,
+    .main-nowPlayingView-section:has(video)
+) {
+    display: none !important;
+}
+
+/* Skip off-screen layout/paint/decode for long playlists and shelves */
+html[data-sd-eco="1"] :is(.main-trackList-trackListRow, [data-testid="tracklist-row"]) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 56px;
+    contain: layout style paint;
+}
+
+html[data-sd-eco="1"] :is(.main-card-card, [data-testid="home-page"] section.main-shelf-shelf) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 240px;
 }
 
 /* ── Full Spotify 1.3.14 Transparent Shell (gated for Before/After) ──────── */

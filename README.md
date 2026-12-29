@@ -14,7 +14,7 @@
   <a href="https://github.com/STRXDEV-hub/ChromaGlass/stargazers"><img src="https://img.shields.io/github/stars/STRXDEV-hub/ChromaGlass?style=for-the-badge&color=FFD166&labelColor=140A06&logo=github" alt="GitHub stars"></a>
   <a href="https://chromaglass.pages.dev/"><img src="https://img.shields.io/badge/live_demo-chromaglass.pages.dev-FF6B4A?style=for-the-badge&labelColor=140A06" alt="Live demo"></a>
   <a href="https://github.com/STRXDEV-hub/ChromaGlass#spicetify-marketplace-recommended"><img src="https://img.shields.io/badge/Spicetify-Marketplace-1DB954?style=for-the-badge&labelColor=140A06&logo=spotify&logoColor=white" alt="Spicetify Marketplace"></a>
-  <a href="https://github.com/STRXDEV-hub/ChromaGlass/releases"><img src="https://img.shields.io/badge/release-v2.1.0-FFC25C?style=for-the-badge&labelColor=140A06" alt="Release v2.1.0"></a>
+  <a href="https://github.com/STRXDEV-hub/ChromaGlass/releases"><img src="https://img.shields.io/badge/release-v2.1.1-FFC25C?style=for-the-badge&labelColor=140A06" alt="Release v2.1.1"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-63E2C6?style=for-the-badge&labelColor=140A06" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/CDN_requests-0-FF6B4A?style=for-the-badge&labelColor=140A06" alt="0 CDN requests">
 </p>
@@ -44,7 +44,7 @@ An Apple Spatial / Liquid Glass theme and WebGL backdrop extension for Spicetify
 - **Liquid Glass UI & Performance Build** — Full Spotify 1.3.14 shell transparency, floating glass player capsule, native-aligned accent/white progress & volume bars, low-cost film grain, GPU opacity-only reactive glow, and borderless Windows caption glass overlay.
 - **Instant Before/After Compare** — Hold or click the topbar compare button, use the settings modal pill, or press `Alt+B` (`Esc` to restore) to preview stock Spotify.
 - **Spicy Lyrics Fullscreen Compatibility** — Automatically pauses WebGL only when Spicy Lyrics is open fullscreen (never on the sidebar NPV Lyrics card) and keeps fullscreen pointer interaction unblocked.
-- **Eco Mode (Resource Saver)** — True low-RAM mode that destroys the WebGL context & VRAM buffers, disables `backdrop-filter` compositing passes, skips audio-analysis polling, uses ephemeral `32×32` palette sampling, and trims cover/color caches.
+- **Ultra Eco Mode (Lighter than Stock Spotify)** — Destroys the WebGL context & VRAM buffers, pauses & blocks decorative Canvas/NPV/Home autoplay videos, freezes all CSS animations/transitions/blur/shadows, hides heavy decorative artist/merch/event blocks, stops background API/palette polling, clears caches, marks `#main-view` images lazy/async, and enables `content-visibility: auto` on long lists & shelves.
 - **GPU Selection & Live Diagnostics** — Switch WebGL `powerPreference` (`Auto` / `Integrated (iGPU)` / `Discrete (dGPU)`), inspect the active GPU renderer live, and copy a 1-line Windows `Spotify.exe` GPU binding command (for laptops with iGPU + dGPU).
 - **6 Presets & JSON Import/Export** — Switch between `Spatial Glass`, `Cinema`, `Vibrant`, `Minimal`, `Midnight`, and `Eco Saver`, or export/import custom configs.
 - **5-Language Settings Panel** — Frosted glass modal (`Background`, `Motion`, `Interface`, `Performance`, `Presets`) localized in `EN`, `UK`, `DE`, `ES`, and `PL`.

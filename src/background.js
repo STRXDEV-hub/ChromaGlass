@@ -33,7 +33,7 @@ const PULSE_MIN_DELTA = 0.025;
 
 export function resolveBgMode(settingsMode, kawarpFailed, ecoMode = false) {
     if (ecoMode) {
-        return settingsMode === "off" ? "off" : "color";
+        return "off";
     }
     // A failed WebGL init on Dynamic mode falls back to the Static Blur layer.
     return kawarpFailed && settingsMode === "dynamic" ? "static" : settingsMode;
@@ -366,21 +366,8 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
         }
         currentImageData = null;
         currentDataUrl = null;
-        while (coverCache.size > ECO_COVER_CACHE_MAX) {
-            const oldest = coverCache.keys().next().value;
-            if (oldest === undefined) break;
-            coverCache.delete(oldest);
-        }
-        for (const [k, entry] of coverCache) {
-            if (entry.imageData || entry.dataUrl) {
-                coverCache.set(k, {
-                    dataUrl: null,
-                    imageData: null,
-                    fallbackHex: entry.fallbackHex,
-                    palette: entry.palette
-                });
-            }
-        }
+        coverCache.clear();
+        pendingDecodeUrl = null;
     }
 
     function ensureKawarp() {
@@ -666,9 +653,13 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
     }
 
     function setCoverUrl(httpUrl, { needsFallbackColor = false } = {}) {
-        ensureDom();
         if (!httpUrl || !/^https?:/i.test(httpUrl)) return;
         currentCoverUrl = httpUrl;
+        if (activeSettings.ecoMode) {
+            // Ultra Eco: zero image downloads, zero canvas decodes, zero palette extraction.
+            return;
+        }
+        ensureDom();
         pendingDecodeUrl = httpUrl;
 
         const cached = coverCache.get(httpUrl);

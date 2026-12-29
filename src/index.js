@@ -22,14 +22,13 @@ import {
 import { resolveLanguage } from "./i18n.js";
 import { TrackMotion } from "./motion.js";
 import { getAudioAnalysis } from "./audioAnalysis.js";
-import { setupHiddenCanvasPauser, setupSpicyLyricsObserver } from "./compat.js";
+import { createEcoResourceSlayer, setupHiddenCanvasPauser, setupSpicyLyricsObserver } from "./compat.js";
 import { createBackgroundEngine } from "./background.js";
 import { createPlayerEnhancements, getCoverInfo, readDomNowPlayingCover } from "./playerEnhancements.js";
 import { createSettingsUI } from "./settingsUI.js";
 
-const VERSION = typeof __SD_VERSION__ !== "undefined" ? __SD_VERSION__ : "2.1.0";
+const VERSION = typeof __SD_VERSION__ !== "undefined" ? __SD_VERSION__ : "2.1.1";
 const COLOR_CACHE_MAX = 200;
-const ECO_COLOR_CACHE_MAX = 30;
 const PROBE_DELAYS_MS = [60, 180, 450, 900];
 const STALE_COVER_GUARD_MS = 650;
 const DOM_FALLBACK_AFTER_MS = 180;
@@ -75,10 +74,14 @@ function boot() {
 
     let spicyLyricsVisible = false;
     let compareActive = false;
+    let prevEcoActive = Boolean(store.get().ecoMode);
+    let watcherTick = 0;
     let settingsUI = null;
     let yearLineObserver = null;
     let yearLineObserverTarget = null;
     let yearLineGuardTimer = null;
+
+    const ecoSlayer = createEcoResourceSlayer(document);
 
     applySettingsToDom(store.get(), document.documentElement);
     document.documentElement.dataset.sdCompare = "0";
@@ -144,10 +147,33 @@ function boot() {
         }
     }
 
+    function applyFlatEcoThemeVars() {
+        appliedPaletteKey = "eco-flat";
+        writer.setMany({
+            "--spice-button": "#1db954",
+            "--spice-rgb-button": "29,185,84",
+            "--spice-button-active": "#1ed760",
+            "--spice-rgb-button-active": "30,215,96",
+            "--spice-text": "#e8e8ec",
+            "--spice-rgb-text": "232,232,236",
+            "--spice-subtext": "#9e9ea8",
+            "--spice-rgb-subtext": "158,158,168",
+            "--spice-selected-row": "#1ed760",
+            "--spice-rgb-selected-row": "30,215,96",
+            "--sd-accent": "#1db954",
+            "--sd-accent-rgb": "29,185,84",
+            "--sd-accent-active": "#1ed760",
+            "--sd-accent-2": "#1ed760",
+            "--sd-accent-2-rgb": "30,215,96",
+            "--sd-accent-3": "#1db954",
+            "--sd-accent-3-rgb": "29,185,84",
+            "--colormatrix": "none"
+        });
+    }
+
     function cacheColor(uri, hex) {
-        if (!uri || !isValidHex(hex)) return;
-        const limit = store.get().ecoMode ? ECO_COLOR_CACHE_MAX : COLOR_CACHE_MAX;
-        while (colorCache.size >= limit) {
+        if (!uri || !isValidHex(hex) || store.get().ecoMode) return;
+        while (colorCache.size >= COLOR_CACHE_MAX) {
             const oldest = colorCache.keys().next().value;
             if (oldest === undefined) break;
             colorCache.delete(oldest);
@@ -315,6 +341,15 @@ function boot() {
     }
 
     function syncPlaybackState(overrideState = null) {
+        const sNow = store.get();
+        if (sNow.ecoMode) {
+            const ecoInfo = getCoverInfo(overrideState);
+            if (ecoInfo.uri) activeTrackUri = ecoInfo.uri;
+            if (ecoInfo.albumUri) activeAlbumUri = ecoInfo.albumUri;
+            clearProbeTimers();
+            background.setTrackMotion(null);
+            return;
+        }
         const info = getCoverInfo(overrideState);
         if (!info.uri && !info.coverUrl) return;
 
@@ -346,7 +381,6 @@ function boot() {
 
         let coverUrl = info.coverUrl;
         const yearLineKey = `${info.uri}::${info.albumUri}::${info.albumTitle}::${info.isAd}::${info.isEpisode}`;
-        const sNow = store.get();
         const wantsMotion =
             !sNow.ecoMode && sNow.musicReactive && Boolean(info.uri) && info.uri.startsWith("spotify:track:");
 
@@ -430,65 +464,114 @@ function boot() {
         background.setSuspended("spicy-lyrics", shouldPause);
     }
 
-    store.subscribe((next) => {
-        applySettingsToDom(next, document.documentElement);
-        if (next.ecoMode) {
-            while (colorCache.size > ECO_COLOR_CACHE_MAX) {
-                const oldest = colorCache.keys().next().value;
-                if (oldest === undefined) break;
-                colorCache.delete(oldest);
-            }
+    function enterEcoMode() {
+        clearProbeTimers();
+        colorCache.clear();
+        currentCanvasPalette = null;
+        if (yearLineObserver) {
+            yearLineObserver.disconnect();
+            yearLineObserver = null;
+            yearLineObserverTarget = null;
         }
+        if (yearLineGuardTimer) {
+            clearTimeout(yearLineGuardTimer);
+            yearLineGuardTimer = null;
+        }
+        enhancements.clearCaches?.();
+        background.setTrackMotion(null);
+        applyFlatEcoThemeVars();
+        ecoSlayer.setEnabled(true);
+    }
+
+    store.subscribe((next) => {
+        const nowEco = Boolean(next.ecoMode);
+        applySettingsToDom(next, document.documentElement);
         background.applySettings(next);
-        enhancements.syncVisibility();
         settingsUI.syncControls(next);
         syncSpicyLyricsSuspend();
-        if (!next.ecoMode && next.musicReactive && activeTrackUri) {
+
+        if (nowEco) {
+            enterEcoMode();
+            prevEcoActive = true;
+            return;
+        }
+
+        if (prevEcoActive && !nowEco) {
+            ecoSlayer.setEnabled(false);
+            appliedPaletteKey = "";
+            appliedCoverUrl = "";
+            appliedYearLineKey = "";
+            accentResolvedForUri = "";
+            prevEcoActive = false;
+            enhancements.syncVisibility();
+            syncPlaybackState(null);
+            return;
+        }
+
+        prevEcoActive = false;
+        enhancements.syncVisibility();
+        if (next.musicReactive && activeTrackUri) {
             requestMotionForTrack(activeTrackUri);
-        } else if (next.ecoMode || !next.musicReactive) {
+        } else if (!next.musicReactive) {
             background.setTrackMotion(null);
         }
     });
 
     background.init();
-    applyAccentColor(DEFAULT_ACCENT, "");
+    if (prevEcoActive) {
+        enterEcoMode();
+    } else {
+        applyAccentColor(DEFAULT_ACCENT, "");
+    }
     settingsUI.init();
 
     document.addEventListener("visibilitychange", () => {
         background.setSuspended("hidden", Boolean(document.hidden));
-        if (!document.hidden) syncPlaybackState(null);
+        if (!document.hidden && !store.get().ecoMode) syncPlaybackState(null);
     });
     background.setSuspended("hidden", Boolean(document.hidden));
 
-    setupSpicyLyricsObserver((active) => {
-        spicyLyricsVisible = active;
-        syncSpicyLyricsSuspend();
-    });
+    setupSpicyLyricsObserver(
+        (active) => {
+            spicyLyricsVisible = active;
+            syncSpicyLyricsSuspend();
+        },
+        { isPaused: () => Boolean(store.get().ecoMode) }
+    );
 
     setupHiddenCanvasPauser();
 
     globalThis.Spicetify.Player.addEventListener("songchange", (e) => syncPlaybackState(e?.data));
     globalThis.Spicetify.Player.addEventListener("onplaypause", () => {
         settingsUI.updateStatus(background.getStatus());
-        syncPlaybackState(null);
+        if (!store.get().ecoMode) syncPlaybackState(null);
     });
 
     try {
         const playerApi = globalThis.Spicetify?.Platform?.PlayerAPI ?? globalThis.Spicetify?.Player?.origin;
-        playerApi?._events?.addListener?.("update", (e) => syncPlaybackState(e?.data));
+        playerApi?._events?.addListener?.("update", (e) => {
+            if (!store.get().ecoMode) syncPlaybackState(e?.data);
+        });
     } catch {
         /* ignore */
     }
 
     setInterval(() => {
         if (document.hidden) return;
+        watcherTick++;
+        if (store.get().ecoMode) {
+            if (watcherTick % 4 === 0) settingsUI?.ensureMounted?.();
+            return;
+        }
         settingsUI?.ensureMounted?.();
         syncPlaybackState(null);
         ensureYearLineGuard();
     }, WATCHER_INTERVAL_MS);
 
-    syncPlaybackState(null);
-    ensureYearLineGuard();
+    if (!prevEcoActive) {
+        syncPlaybackState(null);
+        ensureYearLineGuard();
+    }
 
     globalThis.ChromaGlass = {
         version: VERSION,

@@ -86,8 +86,8 @@ test("formatStatusText localizes compare pause and other languages", () => {
         ),
         "Static Blur активний"
     );
-    assert.equal(formatStatusText({ bgMode: "color", ecoMode: true }, "en"), "Eco Mode • Low RAM");
-    assert.equal(formatStatusText({ bgMode: "color", ecoMode: true }, "uk"), "Еко-режим • Мін. RAM");
+    assert.equal(formatStatusText({ bgMode: "off", ecoMode: true }, "en"), "Ultra Eco • Min RAM");
+    assert.equal(formatStatusText({ bgMode: "off", ecoMode: true }, "uk"), "Ультра-Еко • Мін. RAM");
 });
 
 test("buildWindowsGpuCommand maps GPU preference to Windows registry flags", () => {
