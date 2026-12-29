@@ -12,7 +12,9 @@
 </p>
 
 <p align="center">
-  <a href="https://chromaglass.pages.dev/"><img src="https://img.shields.io/badge/live_demo-Cloudflare_Pages-FF6B4A?style=for-the-badge&labelColor=140A06" alt="Live demo"></a>
+  <a href="https://github.com/STRXDEV-hub/ChromaGlass/stargazers"><img src="https://img.shields.io/github/stars/STRXDEV-hub/ChromaGlass?style=for-the-badge&color=FFD166&labelColor=140A06&logo=github" alt="GitHub stars"></a>
+  <a href="https://chromaglass.pages.dev/"><img src="https://img.shields.io/badge/live_demo-chromaglass.pages.dev-FF6B4A?style=for-the-badge&labelColor=140A06" alt="Live demo"></a>
+  <a href="https://github.com/STRXDEV-hub/ChromaGlass#spicetify-marketplace-recommended"><img src="https://img.shields.io/badge/Spicetify-Marketplace-1DB954?style=for-the-badge&labelColor=140A06&logo=spotify&logoColor=white" alt="Spicetify Marketplace"></a>
   <a href="https://github.com/STRXDEV-hub/ChromaGlass/releases"><img src="https://img.shields.io/badge/release-v2.0.0-FFC25C?style=for-the-badge&labelColor=140A06" alt="Release v2.0.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-63E2C6?style=for-the-badge&labelColor=140A06" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/CDN_requests-0-FF6B4A?style=for-the-badge&labelColor=140A06" alt="0 CDN requests">
@@ -20,14 +22,12 @@
 
 <p align="center">
   <a href="https://chromaglass.pages.dev/">
-    <img src="assets/branding/banner-en.jpg" alt="ChromaGlass — Liquid Spotify for Spicetify" width="100%">
+    <img src="assets/branding/preview.gif" alt="ChromaGlass live preview — Kawarp WebGL album transitions and Before/After compare" width="100%">
   </a>
 </p>
 
 <p align="center">
-  <a href="https://chromaglass.pages.dev/"><strong>Open the interactive landing page</strong></a> — scroll = track = colour, a silent WebGL demo and eight album palettes.
-  <br>
-  <sub>Landing source: <a href="https://github.com/STRXDEV-hub/ChromaGlass-landing">STRXDEV-hub/ChromaGlass-landing</a></sub>
+  <sub>Real-time Kawarp WebGL blur, 3-tone album palettes &amp; instant Before/After compare — <a href="https://chromaglass.pages.dev/"><strong>try the interactive demo at chromaglass.pages.dev</strong></a>.</sub>
 </p>
 
 An Apple Spatial / Liquid Glass theme and WebGL backdrop extension for Spicetify featuring 3-tone album palette extraction, music-reactive motion, instant Before/After preview, presets with import/export, and a 5-language settings panel.
@@ -114,3 +114,7 @@ npm test        # Runs Node unit & bundle sanity tests
 ## Built With
 
 - WebGL Kawase warp renderer: [`@kawarp/core`](https://github.com/better-lyrics/kawarp)
+
+## Support
+
+If you enjoy **ChromaGlass**, consider giving it a ⭐ on GitHub — it helps more Spicetify users discover the theme in the Marketplace!
