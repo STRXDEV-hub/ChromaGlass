@@ -1,7 +1,7 @@
 {
-  "name": "spicy-theme",
-  "version": "1.2.0",
-  "description": "Spicy Lyrics-inspired dynamic Kawarp blur theme & extension for Spicetify",
+  "name": "chroma-glass",
+  "version": "2.0.0",
+  "description": "Apple Spatial Liquid Glass & dynamic Kawarp blur theme and extension for Spicetify",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -13,13 +13,13 @@
     "theme",
     "dynamic",
     "kawarp",
-    "spicy-lyrics",
+    "liquid-glass",
     "blur"
   ],
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/STRXDEV-hub/SpicyTheme.git"
+    "url": "https://github.com/STRXDEV-hub/ChromaGlass.git"
   },
   "dependencies": {
     "@kawarp/core": "^1.4.0"

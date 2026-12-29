@@ -1,5 +1,5 @@
 /**
- * Music-driven clock inspired by Spicy Lyrics' BackgroundMotion.ts.
+ * Music-driven motion clock for reactive backdrop animation.
  * Pure math: typed arrays, zero per-frame allocations, no DOM dependencies.
  */
 

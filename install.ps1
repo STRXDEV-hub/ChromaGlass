@@ -7,25 +7,22 @@ if (-not $spicetifyCmd) {
 }
 
 $userdata = (spicetify path userdata).Trim()
-$themeDir = Join-Path $userdata "Themes\SpicyTheme"
+$themeDir = Join-Path $userdata "Themes\ChromaGlass"
 $extDir = Join-Path $userdata "Extensions"
-$repoRaw = "https://raw.githubusercontent.com/STRXDEV-hub/SpicyTheme/main"
+$repoRaw = "https://raw.githubusercontent.com/STRXDEV-hub/ChromaGlass/main"
 
 New-Item -ItemType Directory -Force -Path $themeDir | Out-Null
 New-Item -ItemType Directory -Force -Path $extDir | Out-Null
 
-Write-Host "Downloading SpicyTheme files..." -ForegroundColor Cyan
+Write-Host "Downloading ChromaGlass files..." -ForegroundColor Cyan
 foreach ($f in @("user.css", "color.ini", "manifest.json")) {
     Invoke-WebRequest -UseBasicParsing "$repoRaw/$f" -OutFile (Join-Path $themeDir $f)
 }
-Invoke-WebRequest -UseBasicParsing "$repoRaw/spicy-theme.js" -OutFile (Join-Path $extDir "spicy-theme.js")
+Invoke-WebRequest -UseBasicParsing "$repoRaw/chroma-glass.js" -OutFile (Join-Path $extDir "chroma-glass.js")
 
 Write-Host "Configuring Spicetify..." -ForegroundColor Cyan
-spicetify config current_theme SpicyTheme color_scheme SpicyDark inject_css 1 replace_colors 1
-spicetify config extensions default-dynamic.js-
-spicetify config extensions Vibrant.min.js-
-spicetify config extensions spicy-dynamic.js-
-spicetify config extensions spicy-theme.js
+spicetify config current_theme ChromaGlass color_scheme ChromaDark inject_css 1 replace_colors 1
+spicetify config extensions chroma-glass.js
 spicetify apply
 
-Write-Host "SpicyTheme installed and applied!" -ForegroundColor Green
+Write-Host "ChromaGlass installed and applied!" -ForegroundColor Green

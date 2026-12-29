@@ -1,6 +1,6 @@
 /**
- * Pure color utilities, dark-mode accent tuning, SVG colormatrix builder,
- * zero-dependency canvas color extractor, and batched CSS var writer.
+ * Pure color utilities, dark-mode 3-tone album palette tuning, SVG colormatrix
+ * builder, zero-dependency canvas palette extractor, and batched CSS var writer.
  */
 
 export const HEX_RE = /^#[0-9a-f]{6}$/i;
@@ -33,6 +33,17 @@ function clampByte(v) {
     return Math.min(255, Math.max(0, Math.round(Number(v) || 0)));
 }
 
+function wrapHue(h) {
+    let out = h % 1;
+    if (out < 0) out += 1;
+    return out;
+}
+
+function circularHueDistance(h1, h2) {
+    const d = Math.abs(wrapHue(h1) - wrapHue(h2));
+    return Math.min(d, 1 - d);
+}
+
 export function rgbToHex([r, g, b]) {
     const rgb = (clampByte(r) << 16) | (clampByte(g) << 8) | clampByte(b);
     return "#" + (0x1000000 + rgb).toString(16).slice(1);
@@ -61,6 +72,7 @@ export function rgbToHsl([r, g, b]) {
 }
 
 export function hslToRgb([h, s, l]) {
+    const hn = wrapHue(h);
     if (s === 0) {
         const v = l * 255;
         return [v, v, v];
@@ -77,9 +89,9 @@ export function hslToRgb([h, s, l]) {
     const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
     const p = 2 * l - q;
     return [
-        hue2rgb(p, q, h + 1 / 3) * 255,
-        hue2rgb(p, q, h) * 255,
-        hue2rgb(p, q, h - 1 / 3) * 255
+        hue2rgb(p, q, hn + 1 / 3) * 255,
+        hue2rgb(p, q, hn) * 255,
+        hue2rgb(p, q, hn - 1 / 3) * 255
     ];
 }
 
@@ -95,7 +107,7 @@ export function isRedDominantHex(hex) {
 }
 
 /**
- * Ensures the extracted accent color stays legible and rich on dark #0A0A0D surfaces
+ * Ensures the extracted accent color stays legible and rich on dark #07070a surfaces
  * and derives companion wash/deep tones for Color Wash mode.
  */
 export function adjustAccentForDarkBg(inputHex) {
@@ -122,6 +134,70 @@ export function adjustAccentForDarkBg(inputHex) {
         washRgb,
         glowRgb,
         luma: getLuminance(accentHex)
+    };
+}
+
+/**
+ * Builds a complete 3-tone Liquid Glass album palette (accent, accent2, accent3,
+ * glow, wash, deep) derived from the primary cover hue plus optional secondary
+ * and tertiary hues from the artwork.
+ */
+export function buildThemePalette(primaryHex, secondaryHex = null, tertiaryHex = null) {
+    const base = adjustAccentForDarkBg(primaryHex);
+    const [h1, s1, l1] = rgbToHsl(base.rgb);
+
+    // Secondary bright highlight tone
+    let accent2Hex = null;
+    if (isValidHex(secondaryHex)) {
+        const [h2, s2, l2] = rgbToHsl(hexToRgb(secondaryHex));
+        if (circularHueDistance(h1, h2) >= 0.065) {
+            const sat2 = s2 < 0.08 ? Math.max(0.18, s1 * 0.5) : Math.min(0.92, Math.max(0.42, s2));
+            const lum2 = Math.min(0.78, Math.max(0.58, l2 + 0.04));
+            accent2Hex = rgbToHex(hslToRgb([h2, sat2, lum2]));
+        }
+    }
+    if (!accent2Hex) {
+        accent2Hex = rgbToHex(
+            hslToRgb([wrapHue(h1 + 28 / 360), Math.min(0.92, Math.max(0.45, s1 * 1.04)), Math.min(0.78, Math.max(0.62, l1 + 0.09))])
+        );
+    }
+
+    // Tertiary vivid companion tone
+    let accent3Hex = null;
+    const [h2Final] = rgbToHsl(hexToRgb(accent2Hex));
+    if (isValidHex(tertiaryHex)) {
+        const [h3, s3, l3] = rgbToHsl(hexToRgb(tertiaryHex));
+        if (circularHueDistance(h1, h3) >= 0.075 && circularHueDistance(h2Final, h3) >= 0.075) {
+            const sat3 = s3 < 0.08 ? Math.max(0.28, s1 * 0.65) : Math.min(0.94, Math.max(0.48, s3));
+            const lum3 = Math.min(0.72, Math.max(0.52, l3));
+            accent3Hex = rgbToHex(hslToRgb([h3, sat3, lum3]));
+        }
+    }
+    if (!accent3Hex) {
+        accent3Hex = rgbToHex(
+            hslToRgb([wrapHue(h1 - 34 / 360), Math.min(0.94, Math.max(0.52, s1 * 1.08)), Math.min(0.7, Math.max(0.54, l1 - 0.02))])
+        );
+    }
+
+    const accent2Rgb = hexToRgb(accent2Hex);
+    const accent3Rgb = hexToRgb(accent3Hex);
+
+    return {
+        accent: base.hex,
+        accentRgb: base.rgb,
+        accentActive: base.activeHex,
+        accentActiveRgb: base.activeRgb,
+        accent2: accent2Hex,
+        accent2Rgb,
+        accent3: accent3Hex,
+        accent3Rgb,
+        glow: rgbToHex(base.glowRgb),
+        glowRgb: base.glowRgb,
+        wash: rgbToHex(base.washRgb),
+        washRgb: base.washRgb,
+        deep: rgbToHex(base.deepRgb),
+        deepRgb: base.deepRgb,
+        luma: base.luma
     };
 }
 
@@ -153,11 +229,16 @@ export function buildColorMatrixSvg(hex) {
     return `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}#sd")`;
 }
 
+function circularBucketDist(a, b, count) {
+    const d = Math.abs(a - b);
+    return Math.min(d, count - d);
+}
+
 /**
- * Zero-dependency fallback dominant color extractor operating on raw ImageData pixels.
- * Replaces Vibrant.min.js by bucketing quantized hues weighted by saturation & mid-luminance.
+ * Single-pass 36-hue-bucket palette extractor operating on raw ImageData pixels.
+ * Returns up to 3 distinct vivid hues ({ accent, accent2, accent3 }).
  */
-export function extractDominantColorFromCanvas(imageData) {
+export function extractAlbumPaletteFromCanvas(imageData) {
     const data = imageData?.data;
     if (!data || data.length < 4) return null;
 
@@ -172,7 +253,6 @@ export function extractDominantColorFromCanvas(imageData) {
     let fallbackB = 0;
     let fallbackCount = 0;
 
-    // Sample stride keeps cost tiny even if caller passes a larger canvas (e.g. 128x128).
     const totalPixels = Math.floor(data.length / 4);
     const stride = totalPixels > 1600 ? Math.max(1, Math.floor(totalPixels / 1024)) : 1;
 
@@ -190,7 +270,6 @@ export function extractDominantColorFromCanvas(imageData) {
         fallbackCount++;
 
         const [h, s, l] = rgbToHsl([r, g, b]);
-        // Skip near-black, near-white, and desaturated grays for accent buckets.
         if (l < 0.1 || l > 0.9 || s < 0.12) continue;
 
         const midBias = 1 - Math.abs(l - 0.52) * 1.4;
@@ -203,27 +282,63 @@ export function extractDominantColorFromCanvas(imageData) {
         sumB[bucket] += b * weight;
     }
 
-    let bestBucket = -1;
-    let bestWeight = 0;
+    const bucketToHex = (idx) =>
+        rgbToHex([sumR[idx] / weights[idx], sumG[idx] / weights[idx], sumB[idx] / weights[idx]]);
+
+    let b1 = -1;
+    let w1 = 0;
     for (let i = 0; i < bucketCount; i++) {
-        if (weights[i] > bestWeight) {
-            bestWeight = weights[i];
-            bestBucket = i;
+        if (weights[i] > w1) {
+            w1 = weights[i];
+            b1 = i;
         }
     }
 
-    if (bestBucket >= 0 && bestWeight > 0) {
-        return rgbToHex([
-            sumR[bestBucket] / bestWeight,
-            sumG[bestBucket] / bestWeight,
-            sumB[bestBucket] / bestWeight
-        ]);
+    if (b1 < 0 || w1 <= 0) {
+        if (fallbackCount > 0) {
+            return {
+                accent: rgbToHex([fallbackR / fallbackCount, fallbackG / fallbackCount, fallbackB / fallbackCount]),
+                accent2: null,
+                accent3: null
+            };
+        }
+        return null;
     }
 
-    if (fallbackCount > 0) {
-        return rgbToHex([fallbackR / fallbackCount, fallbackG / fallbackCount, fallbackB / fallbackCount]);
+    let b2 = -1;
+    let w2 = 0;
+    for (let i = 0; i < bucketCount; i++) {
+        if (circularBucketDist(i, b1, bucketCount) < 4) continue;
+        if (weights[i] >= w1 * 0.15 && weights[i] > w2) {
+            w2 = weights[i];
+            b2 = i;
+        }
     }
-    return null;
+
+    let b3 = -1;
+    let w3 = 0;
+    for (let i = 0; i < bucketCount; i++) {
+        if (circularBucketDist(i, b1, bucketCount) < 4) continue;
+        if (b2 >= 0 && circularBucketDist(i, b2, bucketCount) < 4) continue;
+        if (weights[i] >= w1 * 0.1 && weights[i] > w3) {
+            w3 = weights[i];
+            b3 = i;
+        }
+    }
+
+    return {
+        accent: bucketToHex(b1),
+        accent2: b2 >= 0 ? bucketToHex(b2) : null,
+        accent3: b3 >= 0 ? bucketToHex(b3) : null
+    };
+}
+
+/**
+ * Zero-dependency fallback dominant color extractor operating on raw ImageData pixels.
+ * Extracts dominant palette by bucketing quantized hues weighted by saturation & mid-luminance.
+ */
+export function extractDominantColorFromCanvas(imageData) {
+    return extractAlbumPaletteFromCanvas(imageData)?.accent ?? null;
 }
 
 /**

@@ -1,12 +1,12 @@
 $ErrorActionPreference = "Stop"
 
 $userdata = (spicetify path userdata).Trim()
-$themeDir = Join-Path $userdata "Themes\SpicyTheme"
-$extFile = Join-Path $userdata "Extensions\spicy-theme.js"
+$themeDir = Join-Path $userdata "Themes\ChromaGlass"
+$extFile = Join-Path $userdata "Extensions\chroma-glass.js"
 
-spicetify config current_theme " " color_scheme " " extensions spicy-theme.js-
+spicetify config current_theme " " color_scheme " " extensions chroma-glass.js-
 if (Test-Path $themeDir) { Remove-Item -Recurse -Force $themeDir }
 if (Test-Path $extFile) { Remove-Item -Force $extFile }
 spicetify apply
 
-Write-Host "SpicyTheme uninstalled." -ForegroundColor Green
+Write-Host "ChromaGlass uninstalled." -ForegroundColor Green

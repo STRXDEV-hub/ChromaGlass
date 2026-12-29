@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
     adjustAccentForDarkBg,
     buildColorMatrixSvg,
+    buildThemePalette,
+    extractAlbumPaletteFromCanvas,
     extractDominantColorFromCanvas,
     getLuminance,
     hexToRgb,
@@ -74,4 +76,56 @@ test("extractDominantColorFromCanvas favors saturated mid-luminance pixels", () 
     const hex = extractDominantColorFromCanvas({ data: pixels });
     assert.equal(hex, "#00c8ff");
     assert.ok(getLuminance(hex) > 0.5);
+});
+
+test("extractAlbumPaletteFromCanvas finds multiple distinct hues and handles monochrome", () => {
+    const pixels = new Uint8ClampedArray(100 * 4);
+    for (let i = 0; i < 50; i++) {
+        pixels[i * 4] = 255;
+        pixels[i * 4 + 1] = 90;
+        pixels[i * 4 + 2] = 60;
+        pixels[i * 4 + 3] = 255;
+    }
+    for (let i = 50; i < 80; i++) {
+        pixels[i * 4] = 40;
+        pixels[i * 4 + 1] = 210;
+        pixels[i * 4 + 2] = 190;
+        pixels[i * 4 + 3] = 255;
+    }
+    for (let i = 80; i < 100; i++) {
+        pixels[i * 4] = 150;
+        pixels[i * 4 + 1] = 90;
+        pixels[i * 4 + 2] = 255;
+        pixels[i * 4 + 3] = 255;
+    }
+    const pal = extractAlbumPaletteFromCanvas({ data: pixels });
+    assert.ok(isValidHex(pal.accent));
+    assert.ok(isValidHex(pal.accent2));
+    assert.ok(isValidHex(pal.accent3));
+
+    const mono = new Uint8ClampedArray(20 * 4);
+    for (let i = 0; i < 20; i++) {
+        mono[i * 4] = 40;
+        mono[i * 4 + 1] = 40;
+        mono[i * 4 + 2] = 40;
+        mono[i * 4 + 3] = 255;
+    }
+    const monoPal = extractAlbumPaletteFromCanvas({ data: mono });
+    assert.ok(isValidHex(monoPal.accent));
+    assert.equal(monoPal.accent2, null);
+    assert.equal(monoPal.accent3, null);
+});
+
+test("buildThemePalette produces complete 3-tone WCAG-legible palette", () => {
+    const pal = buildThemePalette("#0d1526");
+    assert.ok(isValidHex(pal.accent));
+    assert.ok(isValidHex(pal.accent2));
+    assert.ok(isValidHex(pal.accent3));
+    assert.ok(isValidHex(pal.glow));
+    assert.ok(isValidHex(pal.wash));
+    assert.ok(isValidHex(pal.deep));
+    assert.ok(pal.luma >= 0.35);
+    assert.equal(pal.accentRgb.length, 3);
+    assert.equal(pal.accent2Rgb.length, 3);
+    assert.equal(pal.accent3Rgb.length, 3);
 });

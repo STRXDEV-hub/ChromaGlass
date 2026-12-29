@@ -1,24 +1,34 @@
 /**
  * Backdrop engine: manages #sd-bg-root with 4 seamless modes:
  * - dynamic: bundled @kawarp/core WebGL Kawase warp + Music-Reactive MotionClock
- * - static:  double-buffered Spicy Lyrics Exp_RefinedBackground overhang blur
- * - color:   layered deep + wash + dark fade driven by cover accent palette
+ * - static:  double-buffered overhang blur with smooth crossfade settle
+ * - color:   layered deep + wash + dark fade driven by 3-tone album palette
  * - off:     solid base canvas
  *
- * Single 128x128 offscreen canvas decode per cover URL feeds BOTH Kawarp and
- * fallback palette extraction (no duplicate downloads, no Vibrant.min.js).
+ * Also adds optional cinematic film grain layer, smooth crossfade FPS burst,
+ * 3-tone canvas palette extraction, and targeted zero-reflow --sd-pulse glow
+ * modulation strictly on the player bar and NPV panel.
  */
 
 import Kawarp from "@kawarp/core";
-import { extractDominantColorFromCanvas, getLuminance, isRedDominantHex, isValidHex } from "./color.js";
+import {
+    extractAlbumPaletteFromCanvas,
+    extractDominantColorFromCanvas,
+    getLuminance,
+    isRedDominantHex,
+    isValidHex
+} from "./color.js";
 import { MotionClock } from "./motion.js";
 import { SuspendController } from "./compat.js";
 
 const COVER_CACHE_MAX = 24;
-const MAX_BACKING_PIXELS = 550000;
-const MIN_BACKING_W = 320;
-const MIN_BACKING_H = 180;
-const TRANSITION_MS = 750;
+const MAX_BACKING_PIXELS = 260000;
+const MIN_BACKING_W = 280;
+const MIN_BACKING_H = 160;
+const TRANSITION_MS = 1050;
+const PAUSED_FPS = 10;
+const PULSE_INTERVAL_MS = 85;
+const PULSE_MIN_DELTA = 0.025;
 
 export function resolveBgMode(settingsMode, kawarpFailed) {
     // A failed WebGL init on Dynamic mode falls back to the Static Blur layer.
@@ -38,9 +48,6 @@ export function readPlaybackSnapshot(spicetify = globalThis.Spicetify) {
     let positionMs = 0;
     let resolved = false;
 
-    // Spicetify's Player wrapper can throw while its internal _state is not
-    // hydrated yet (very common during Spotify startup / track switches).
-    // Never let that kill the render loop; fall back to Platform.PlayerAPI.
     try {
         playing = spicetify?.Player?.isPlaying?.() === true;
         resolved = true;
@@ -70,8 +77,8 @@ export function readPlaybackSnapshot(spicetify = globalThis.Spicetify) {
     return { playing, positionMs };
 }
 
-export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusChange }) {
-    const coverCache = new Map(); // httpUrl -> { dataUrl, imageData, fallbackHex }
+export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPalette, onStatusChange }) {
+    const coverCache = new Map(); // httpUrl -> { dataUrl, imageData, fallbackHex, palette }
     const motionClock = new MotionClock();
     const reducedMotionQuery =
         typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -86,12 +93,21 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
     let staticLayerEl = null;
     let colorLayerEl = null;
     let vignetteEl = null;
+    let grainEl = null;
+
+    // Targeted DOM refs for zero-reflow --sd-pulse glow updates
+    let playerBarEl = null;
+    let npvPanelEl = null;
+    let lastPulseMs = 0;
+    let lastPulseVal = -1;
 
     let kawarp = null;
     let kawarpFailed = false;
     let rafId = null;
     let lastFrameMs = 0;
     let lastMotionMs = 0;
+    let lastPlaying = true;
+    let transitionUntilMs = 0;
     let running = false;
     let renderErrorCount = 0;
     const MAX_RENDER_ERRORS = 3;
@@ -111,6 +127,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
 
     const suspend = new SuspendController(() => {
         syncLoop();
+        if (suspend.isSuspended()) resetPulseVars();
         emitStatus();
     });
 
@@ -124,6 +141,29 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
         return decodeCtx;
     }
 
+    function ensurePulseTargets() {
+        if (!playerBarEl || !playerBarEl.isConnected) {
+            playerBarEl = document.querySelector('[data-testid="now-playing-bar"]');
+        }
+        if (!npvPanelEl || !npvPanelEl.isConnected) {
+            npvPanelEl = document.getElementById("Desktop_PanelContainer_Id");
+        }
+    }
+
+    function writePulse(value, force = false) {
+        if (!force && Math.abs(value - lastPulseVal) < PULSE_MIN_DELTA) return;
+        lastPulseVal = value;
+        ensurePulseTargets();
+        const str = value <= 0.001 ? "0" : value.toFixed(3);
+        if (playerBarEl?.style) playerBarEl.style.setProperty("--sd-pulse", str);
+        if (npvPanelEl?.style) npvPanelEl.style.setProperty("--sd-pulse", str);
+    }
+
+    function resetPulseVars() {
+        if (lastPulseVal === 0) return;
+        writePulse(0, true);
+    }
+
     function ensureDom() {
         if (rootEl && rootEl.isConnected) return rootEl;
         const doc = document;
@@ -134,6 +174,12 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
             staticLayerEl = existing.querySelector("#sd-static-layer");
             colorLayerEl = existing.querySelector("#sd-color-layer");
             vignetteEl = existing.querySelector("#sd-vignette-layer");
+            grainEl = existing.querySelector("#sd-grain-layer");
+            if (!grainEl) {
+                grainEl = doc.createElement("div");
+                grainEl.id = "sd-grain-layer";
+                rootEl.appendChild(grainEl);
+            }
             return rootEl;
         }
 
@@ -153,7 +199,10 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
         vignetteEl = doc.createElement("div");
         vignetteEl.id = "sd-vignette-layer";
 
-        rootEl.append(canvasEl, staticLayerEl, colorLayerEl, vignetteEl);
+        grainEl = doc.createElement("div");
+        grainEl.id = "sd-grain-layer";
+
+        rootEl.append(canvasEl, staticLayerEl, colorLayerEl, vignetteEl, grainEl);
         if (doc.body?.firstChild) doc.body.insertBefore(rootEl, doc.body.firstChild);
         else if (doc.body) doc.body.appendChild(rootEl);
         else doc.documentElement.appendChild(rootEl);
@@ -232,7 +281,6 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
                 tintIntensity: computeTintIntensity(currentAccentHex),
                 scale: 1
             });
-            // Feed the current image immediately if it decoded before WebGL initialized.
             if (currentImageData) {
                 kawarp.loadFromImageData(currentImageData);
                 appliedKawarpUrl = currentCoverUrl;
@@ -248,7 +296,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
         } catch (err) {
             kawarpFailed = true;
             suspend.set("error", true);
-            console.warn("[SpicyTheme] WebGL Kawarp init failed, falling back to static blur:", err);
+            console.warn("[ChromaGlass] WebGL Kawarp init failed, falling back to static blur:", err);
             syncBgModeDataset();
             emitStatus();
             return null;
@@ -261,6 +309,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
         const dt = lastMotionMs > 0 ? (nowMs - lastMotionMs) / 1000 : 0.016;
         lastMotionMs = nowMs;
         const { playing, positionMs } = readPlaybackSnapshot();
+        lastPlaying = playing;
 
         if (s.musicReactive) {
             motionClock.step({
@@ -276,18 +325,35 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
                 kawarp.scale = motionClock.scale;
             }
             kawarp.renderFrame(motionClock.time);
+
+            if (s.reactiveUiGlow && !reducedMotionQuery.matches && playing) {
+                if (nowMs - lastPulseMs >= PULSE_INTERVAL_MS) {
+                    lastPulseMs = nowMs;
+                    const pulse = Math.min(1, Math.max(0, (motionClock.energy - 0.14) * 1.16));
+                    writePulse(pulse);
+                }
+            } else {
+                resetPulseVars();
+            }
         } else {
             const targetSpeed = playing && !reducedMotionQuery.matches ? 0.85 * s.motionIntensity : 0.1;
             if (kawarp.animationSpeed !== targetSpeed) kawarp.animationSpeed = targetSpeed;
             if (kawarp.scale !== 1) kawarp.scale = 1;
             kawarp.renderFrame();
+            resetPulseVars();
         }
     }
 
     function loop(nowMs) {
         if (!running) return;
         rafId = requestAnimationFrame(loop);
-        const frameBudget = 1000 / Math.max(15, activeSettings.fpsCap || 30);
+        const inTransition = nowMs < transitionUntilMs;
+        const targetFps = inTransition
+            ? Math.max(activeSettings.fpsCap || 30, 30)
+            : lastPlaying
+              ? Math.max(15, activeSettings.fpsCap || 30)
+              : PAUSED_FPS;
+        const frameBudget = 1000 / targetFps;
         if (lastFrameMs > 0 && nowMs - lastFrameMs < frameBudget - 1) return;
         lastFrameMs = nowMs;
         try {
@@ -296,12 +362,10 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
         } catch (err) {
             renderErrorCount++;
             if (renderErrorCount === 1) {
-                console.warn("[SpicyTheme] Kawarp render error:", err);
+                console.warn("[ChromaGlass] Kawarp render error:", err);
             }
             if (renderErrorCount >= MAX_RENDER_ERRORS) {
-                // Only consecutive failures are treated as fatal; a single transient
-                // exception (e.g. Player state not ready) must never freeze the backdrop.
-                console.warn("[SpicyTheme] Kawarp render failed repeatedly, suspending:", err);
+                console.warn("[ChromaGlass] Kawarp render failed repeatedly, suspending:", err);
                 stopLoop();
                 suspend.set("error", true);
             }
@@ -315,8 +379,8 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
         running = true;
         renderErrorCount = 0;
         lastFrameMs = 0;
+        lastPlaying = true;
         lastMotionMs = performance.now();
-        // Render one immediate frame so switching modes or resuming feels instant.
         try {
             k.renderFrame(activeSettings.musicReactive ? motionClock.time : undefined);
         } catch {
@@ -332,6 +396,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
             cancelAnimationFrame(rafId);
             rafId = null;
         }
+        resetPulseVars();
     }
 
     function syncLoop() {
@@ -353,7 +418,6 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
         slide.style.setProperty("--sd-cover-image", `url("${dataUrl}")`);
         staticLayerEl.appendChild(slide);
 
-        // Force frame commit before triggering fade/settle animation.
         requestAnimationFrame(() => {
             requestAnimationFrame(() => {
                 slide.classList.remove("sd-pending");
@@ -363,13 +427,12 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
                     prev.classList.add("sd-transition-away");
                     setTimeout(() => {
                         if (prev.parentNode === staticLayerEl) prev.remove();
-                    }, 620);
+                    }, 1020);
                 }
             });
         });
         activeStaticSlide = slide;
 
-        // Safety cap: never leave more than 2 slides mounted after rapid skips.
         while (staticLayerEl.children.length > 2) {
             const first = staticLayerEl.firstElementChild;
             if (first && first !== activeStaticSlide) first.remove();
@@ -391,21 +454,26 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
                     if (kawarp.tintIntensity !== targetTint) {
                         kawarp.tintIntensity = targetTint;
                     }
-                    // When suspended or showing the very first cover, use duration 0 so
-                    // Kawarp renders 100% of the NEW cover immediately instead of freezing
-                    // at blendFactor=0 (100% previous cover!).
                     kawarp.transitionDuration = instant ? 0 : TRANSITION_MS;
 
                     if (imageData && typeof kawarp.loadFromImageData === "function") {
                         kawarp.loadFromImageData(imageData);
                         appliedKawarpUrl = sourceUrl;
                         hasLoadedRealCover = true;
+                        lastPlaying = true;
+                        if (!instant) {
+                            transitionUntilMs = performance.now() + TRANSITION_MS + 120;
+                        }
                         renderFrameNow(performance.now());
                         kawarp.transitionDuration = TRANSITION_MS;
                     } else if (dataUrl) {
                         appliedKawarpUrl = sourceUrl;
                         kawarp.loadBase64(dataUrl).then(() => {
                             hasLoadedRealCover = true;
+                            lastPlaying = true;
+                            if (!instant) {
+                                transitionUntilMs = performance.now() + TRANSITION_MS + 120;
+                            }
                             renderFrameNow(performance.now());
                             kawarp.transitionDuration = TRANSITION_MS;
                         }).catch(() => {
@@ -427,8 +495,20 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
         if (getEffectiveMode() === "static") {
             crossfadeStaticSlide(dataUrl);
         } else if (activeStaticSlide) {
-            // Keep the CSS var fresh so switching to Static Blur later is instantaneous.
             activeStaticSlide.style.setProperty("--sd-cover-image", `url("${dataUrl}")`);
+        }
+    }
+
+    function notifyPalette(entry, httpUrl, needsFallbackColor) {
+        if (entry.palette && typeof onCoverPalette === "function") {
+            try {
+                onCoverPalette(entry.palette, httpUrl);
+            } catch {
+                /* ignore */
+            }
+        }
+        if (needsFallbackColor && entry.fallbackHex && onFallbackColor) {
+            onFallbackColor(entry.fallbackHex, httpUrl);
         }
     }
 
@@ -441,9 +521,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
         const cached = coverCache.get(httpUrl);
         if (cached) {
             applyCoverEntry(cached, httpUrl);
-            if (needsFallbackColor && cached.fallbackHex && onFallbackColor) {
-                onFallbackColor(cached.fallbackHex, httpUrl);
-            }
+            notifyPalette(cached, httpUrl, needsFallbackColor);
             return;
         }
 
@@ -464,15 +542,17 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
 
                 const dataUrl = decodeCanvas.toDataURL("image/jpeg", 0.84);
                 let imageData = null;
+                let palette = null;
                 let fallbackHex = null;
                 try {
                     imageData = cx.getImageData(0, 0, size, size);
-                    fallbackHex = extractDominantColorFromCanvas(imageData);
+                    palette = extractAlbumPaletteFromCanvas(imageData);
+                    fallbackHex = palette?.accent ?? extractDominantColorFromCanvas(imageData);
                 } catch {
                     /* ignore */
                 }
 
-                const entry = { dataUrl, imageData, fallbackHex };
+                const entry = { dataUrl, imageData, fallbackHex, palette };
                 if (coverCache.size >= COVER_CACHE_MAX) {
                     const oldest = coverCache.keys().next().value;
                     if (oldest !== undefined) coverCache.delete(oldest);
@@ -481,9 +561,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
 
                 if (pendingDecodeUrl !== httpUrl) return;
                 applyCoverEntry(entry, httpUrl);
-                if (needsFallbackColor && fallbackHex && onFallbackColor) {
-                    onFallbackColor(fallbackHex, httpUrl);
-                }
+                notifyPalette(entry, httpUrl, needsFallbackColor);
             } catch {
                 /* ignore CORS/canvas decode failures */
             }
@@ -531,6 +609,9 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
         } else if (getEffectiveMode() === "static" && currentDataUrl && activeStaticSlide) {
             activeStaticSlide.style.setProperty("--sd-cover-image", `url("${currentDataUrl}")`);
         }
+        if (!activeSettings.reactiveUiGlow || !activeSettings.musicReactive) {
+            resetPulseVars();
+        }
         syncBgModeDataset();
         syncLoop();
         emitStatus();
@@ -570,8 +651,13 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
         return coverCache.get(httpUrl)?.fallbackHex ?? null;
     }
 
+    function getCoverPalette(httpUrl) {
+        return coverCache.get(httpUrl)?.palette ?? null;
+    }
+
     function dispose() {
         stopLoop();
+        resetPulseVars();
         window.removeEventListener("resize", onResize);
         if (resizeTimer) clearTimeout(resizeTimer);
         if (kawarp) {
@@ -599,6 +685,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onStatusC
         applySettings,
         getStatus,
         getCoverFallbackColor,
+        getCoverPalette,
         dispose
     };
 }

@@ -1,6 +1,6 @@
 /**
  * Authenticated Spotify audio-analysis fetcher with LRU cache, negative 404 cache,
- * and in-flight request deduplication (modeled after Spicy Lyrics' audioAnalysis.ts).
+ * and in-flight request deduplication.
  */
 
 const MAX_CACHE_ENTRIES = 50;

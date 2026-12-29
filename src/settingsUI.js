@@ -1,51 +1,76 @@
 /**
- * In-Spotify Settings Panel — Spicy Lyrics-inspired two-pane Liquid Glass modal,
- * guaranteed CEF-safe close button (-webkit-app-region: no-drag), topbar glass pill,
- * Spicetify menu fallback, and hotkeys.
+ * In-Spotify Settings Panel v2.0 — Apple Spatial Liquid Glass modal,
+ * 5-language reactive UI (EN default + UK/DE/ES/PL), visual mode swatches,
+ * gradient sliders, 5 presets with JSON export/import, instant Before/After
+ * Stock Spotify comparison (hold or toggle), Windows caption glass overlay,
+ * and CEF-safe no-drag controls.
  */
 
-import { BG_MODES, DEFAULT_SETTINGS, FPS_CAPS } from "./settings.js";
+import {
+    BG_MODES,
+    DEFAULT_SETTINGS,
+    FPS_CAPS,
+    PRESETS,
+    PROGRESS_STYLES,
+    detectActivePreset,
+    exportSettingsJson,
+    parseSettingsImport
+} from "./settings.js";
+import { LANGUAGE_LABELS, SUPPORTED_LANGUAGES, resolveLanguage, t } from "./i18n.js";
 
-const MODE_LABELS = {
-    dynamic: "Dynamic",
-    static: "Static Blur",
-    color: "Color Wash",
-    off: "Off"
-};
+const ICON_LOGO = `<svg viewBox="0 0 36 36" width="24" height="24" aria-hidden="true" style="pointer-events:none"><defs><linearGradient id="sdLogoGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD166"/><stop offset=".48" stop-color="#FF7A45"/><stop offset="1" stop-color="#F13D72"/></linearGradient></defs><rect x="1" y="1" width="34" height="34" rx="11" fill="#121217"/><rect x="1.5" y="1.5" width="33" height="33" rx="10.5" fill="none" stroke="rgba(255,255,255,.18)"/><path d="M9.4 23.6c2.5-9.7 6.7-14.1 10.6-14.1 2.9 0 4.2 2.6 2.8 5.7-1.3 2.8-4.3 5.1-4.3 7.7 0 2.3 2 3.6 4.6 3.6 1.9 0 3.2-.4 4.3-1.2" fill="none" stroke="url(#sdLogoGrad)" stroke-width="4.4" stroke-linecap="round"/><circle cx="26.1" cy="9.8" r="2.2" fill="#FFD166"/></svg>`;
 
-const ICON_SLIDERS = `<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true" style="pointer-events:none"><path d="M10.5 2a1.5 1.5 0 0 1 1.415 1H14.5a.75.75 0 0 1 0 1.5h-2.585a1.5 1.5 0 0 1-2.83 0H1.5a.75.75 0 0 1 0-1.5h7.585A1.5 1.5 0 0 1 10.5 2zm-5 4.5a1.5 1.5 0 0 1 1.415 1H14.5a.75.75 0 0 1 0 1.5H6.915a1.5 1.5 0 0 1-2.83 0H1.5a.75.75 0 0 1 0-1.5h2.585A1.5 1.5 0 0 1 5.5 6.5zm5 4.5a1.5 1.5 0 0 1 1.415 1H14.5a.75.75 0 0 1 0 1.5h-2.585a1.5 1.5 0 0 1-2.83 0H1.5a.75.75 0 0 1 0-1.5h7.585A1.5 1.5 0 0 1 10.5 11z"/></svg>`;
+const ICON_SLIDERS = `<svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true" style="pointer-events:none"><path d="M10.5 2a1.5 1.5 0 0 1 1.415 1H14.5a.75.75 0 0 1 0 1.5h-2.585a1.5 1.5 0 0 1-2.83 0H1.5a.75.75 0 0 1 0-1.5h7.585A1.5 1.5 0 0 1 10.5 2zm-5 4.5a1.5 1.5 0 0 1 1.415 1H14.5a.75.75 0 0 1 0 1.5H6.915a1.5 1.5 0 0 1-2.83 0H1.5a.75.75 0 0 1 0-1.5h2.585A1.5 1.5 0 0 1 5.5 6.5zm5 4.5a1.5 1.5 0 0 1 1.415 1H14.5a.75.75 0 0 1 0 1.5h-2.585a1.5 1.5 0 0 1-2.83 0H1.5a.75.75 0 0 1 0-1.5h7.585A1.5 1.5 0 0 1 10.5 11z"/></svg>`;
 
-const ICON_ZEN = `<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true" style="pointer-events:none"><path d="M2 3.25A1.25 1.25 0 0 1 3.25 2h2.5a.75.75 0 0 1 0 1.5H3.5v2.25a.75.75 0 0 1-1.5 0v-2.5zm8.25-.5a.75.75 0 0 1 0-1.5h2.5A1.25 1.25 0 0 1 14 2.5v2.5a.75.75 0 0 1-1.5 0V2.75h-2.25zM2.75 10.25a.75.75 0 0 1 .75.75v1.5H5.75a.75.75 0 0 1 0 1.5h-2.5A1.25 1.25 0 0 1 2 12.75v-1.75a.75.75 0 0 1 .75-.75zm10.5 0a.75.75 0 0 1 .75.75v1.75A1.25 1.25 0 0 1 12.75 14h-2.5a.75.75 0 0 1 0-1.5h2.25V11a.75.75 0 0 1 .75-.75z"/></svg>`;
+const ICON_COMPARE = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><rect x="2" y="2.5" width="12" height="11" rx="2.5"/><path d="M8 2.5v11"/><path d="M4.5 6.5h1.5M4.5 9.5h1.5M10 8h1.5" opacity=".75"/></svg>`;
 
-const ICON_CLOSE = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="pointer-events:none"><path d="m3.5 3.5 9 9M12.5 3.5l-9 9"/></svg>`;
+const ICON_CLOSE = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="pointer-events:none"><path d="m3.5 3.5 9 9M12.5 3.5l-9 9"/></svg>`;
 
-const ICON_TAB_BG = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><rect x="2" y="2.5" width="12" height="11" rx="2.5"/><path d="m2.5 11 3.2-3.2a1 1 0 0 1 1.4 0L10 10.7l1.8-1.8a1 1 0 0 1 1.4 0l.5.5"/><circle cx="10.75" cy="5.75" r="1"/></svg>`;
+const ICON_TAB_BG = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><rect x="2" y="2.5" width="12" height="11" rx="2.5"/><path d="m2.5 11 3.2-3.2a1 1 0 0 1 1.4 0L10 10.7l1.8-1.8a1 1 0 0 1 1.4 0l.5.5"/><circle cx="10.75" cy="5.75" r="1"/></svg>`;
 
-const ICON_TAB_MOTION = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" style="pointer-events:none"><path d="M1.5 8c1.5-3.5 3-3.5 4.5 0s3 3.5 4.5 0 2.5-3 4-1.2"/></svg>`;
+const ICON_TAB_MOTION = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" style="pointer-events:none"><path d="M1.5 8c1.5-3.5 3-3.5 4.5 0s3 3.5 4.5 0 2.5-3 4-1.2"/></svg>`;
 
-const ICON_TAB_UI = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><rect x="2" y="2.5" width="12" height="11" rx="2.5"/><path d="M2 6h12M6 6v7.5"/></svg>`;
+const ICON_TAB_UI = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><rect x="2" y="2.5" width="12" height="11" rx="2.5"/><path d="M2 6h12M6 6v7.5"/></svg>`;
 
-const VERSION_LABEL = typeof __SD_VERSION__ !== "undefined" ? `v${__SD_VERSION__}` : "v1.2.0";
+const ICON_TAB_PRESETS = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><path d="M8 1.8c.5 3.6 2.6 5.7 6.2 6.2-3.6.5-5.7 2.6-6.2 6.2-.5-3.6-2.6-5.7-6.2-6.2 3.6-.5 5.7-2.6 6.2-6.2Z"/></svg>`;
 
-export function formatStatusText(status) {
-    if (!status) return "Initializing…";
-    // A failed WebGL init reports effective bgMode "static"; check the error
-    // reason first so the fallback is not mislabelled as a normal Static mode.
-    if (status.suspended && status.suspendReasons?.includes("error")) return "Fallback • Static";
-    if (status.bgMode === "off") return "Background Off";
-    if (status.bgMode === "color") return "Color Wash Active";
-    if (status.bgMode === "static") return "Static Blur Active";
+const ICON_COPY = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 5.5v-1.7a1.3 1.3 0 0 0-1.3-1.3H3.8a1.3 1.3 0 0 0-1.3 1.3v5.4a1.3 1.3 0 0 0 1.3 1.3h1.7"/></svg>`;
+
+const ICON_IMPORT = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><path d="M8 2.5v7.5M5 7l3 3 3-3"/><path d="M2.5 11.5v1a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1"/></svg>`;
+
+const VERSION_LABEL = typeof __SD_VERSION__ !== "undefined" ? `v${__SD_VERSION__}` : "v2.0.0";
+const HOLD_DELAY_MS = 160;
+
+export function formatStatusText(status, lang = "en") {
+    const code = resolveLanguage(lang);
+    if (!status) return t(code, "status.init");
+    if (status.suspended && status.suspendReasons?.includes("compare")) {
+        return t(code, "status.pausedCompare");
+    }
+    if (status.suspended && status.suspendReasons?.includes("error")) {
+        return t(code, "status.fallback");
+    }
+    if (status.bgMode === "off") return t(code, "status.off");
+    if (status.bgMode === "color") return t(code, "status.color");
+    if (status.bgMode === "static") return t(code, "status.static");
     if (status.suspended) {
-        if (status.suspendReasons?.includes("spicy-lyrics")) return "Paused • Spicy Lyrics";
-        if (status.suspendReasons?.includes("hidden")) return "Paused • Hidden";
-        return "Paused";
+        if (status.suspendReasons?.includes("spicy-lyrics")) return t(code, "status.pausedLyrics");
+        if (status.suspendReasons?.includes("hidden")) return t(code, "status.pausedHidden");
+        return t(code, "status.paused");
     }
     const motion = status.musicReactive
         ? status.trackAnalyzed
-            ? "Music-Reactive"
-            : "Ambient Drift"
-        : "Smooth Warp";
-    return `WebGL • ${status.fpsCap} FPS • ${motion}`;
+            ? t(code, "status.motionReactive")
+            : t(code, "status.motionAmbient")
+        : t(code, "status.motionSmooth");
+    return t(code, "status.webgl", { fps: status.fpsCap, motion });
+}
+
+function isWindowsPlatform() {
+    if (globalThis.document?.documentElement?.classList?.contains("spotify__os--is-windows")) {
+        return true;
+    }
+    return /Windows/i.test(globalThis.navigator?.userAgent || "");
 }
 
 function findTopbarHost() {
@@ -74,17 +99,159 @@ function findTopbarHost() {
     return null;
 }
 
-export function createSettingsUI({ store, getStatus }) {
+function updateRangeFill(input) {
+    const min = Number(input.min) || 0;
+    const max = Number(input.max) || 100;
+    const val = Number(input.value);
+    const pct = max > min ? Math.min(100, Math.max(0, ((val - min) / (max - min)) * 100)) : 0;
+    input.style.setProperty("--fill", `${pct.toFixed(1)}%`);
+}
+
+async function copyTextSafe(text) {
+    try {
+        if (navigator?.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+            return true;
+        }
+    } catch {
+        /* fall back to execCommand */
+    }
+    try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        ta.remove();
+        return ok;
+    } catch {
+        return false;
+    }
+}
+
+export function createSettingsUI({ store, getStatus, onCompareChange, getCompareActive }) {
     let backdropEl = null;
-    let statusEl = null;
+    let statusTextEl = null;
     let paneTitleEl = null;
+    let modalCompareBtn = null;
+    let winControlsGlassEl = null;
+
     let isOpen = false;
     let activeTab = "background";
+    let lastRenderedLang = null;
+    let compareActive = false;
+    let holdTimer = null;
+    let holdEngaged = false;
+    let importOpen = false;
+
     let controls = new Map();
     let tabButtons = new Map();
     let tabPanes = new Map();
+    let langButtons = new Map();
+    let presetCards = new Map();
+    let activePresetBadgeEl = null;
     let mountRetries = 0;
     let mountTimer = null;
+    let flashTimer = null;
+    let winResizeTimer = null;
+    let winControlsMeasured = false;
+
+    const lang = () => resolveLanguage(store.get().language);
+    const tr = (key, vars) => t(lang(), key, vars);
+
+    function syncWinControlsGlass({ force = false } = {}) {
+        if (!isWindowsPlatform() || !globalThis.document?.body) return;
+        if (!winControlsGlassEl || !winControlsGlassEl.isConnected) {
+            winControlsGlassEl = document.getElementById("sd-win-controls-glass");
+            if (!winControlsGlassEl) {
+                winControlsGlassEl = document.createElement("div");
+                winControlsGlassEl.id = "sd-win-controls-glass";
+                winControlsGlassEl.setAttribute("aria-hidden", "true");
+                document.body.appendChild(winControlsGlassEl);
+            }
+            winControlsMeasured = false;
+        }
+
+        const hide = Boolean(document.fullscreenElement);
+        winControlsGlassEl.classList.toggle("is-hidden", hide);
+        if (hide) return;
+        if (!force && winControlsMeasured) return;
+
+        let width = 0;
+        let height = 0;
+        try {
+            const navBar = document.querySelector("#global-nav-bar, .Root__globalNav");
+            const rightRow = document.querySelector(".main-globalNav-contentRight");
+            const spacer = rightRow?.lastElementChild;
+            if (spacer && spacer.childElementCount === 0 && spacer.offsetWidth > 0) {
+                const rect = spacer.getBoundingClientRect();
+                width = Math.ceil(window.innerWidth - rect.left);
+                if (navBar) {
+                    height = Math.ceil(navBar.getBoundingClientRect().bottom || 64);
+                }
+            }
+        } catch {
+            /* fall back to zoom estimate */
+        }
+
+        if (!width || !height) {
+            const zoom =
+                window.outerHeight && window.innerHeight ? window.outerHeight / window.innerHeight : 1;
+            width = width || Math.round(135 / zoom);
+            height = height || Math.round(64 / zoom);
+        }
+
+        width = Math.min(260, Math.max(90, width));
+        height = Math.min(96, Math.max(32, height));
+
+        const wVal = `${width}px`;
+        const hVal = `${height}px`;
+        if (winControlsGlassEl.style.getPropertyValue("--sd-winctrl-w") !== wVal) {
+            winControlsGlassEl.style.setProperty("--sd-winctrl-w", wVal);
+        }
+        if (winControlsGlassEl.style.getPropertyValue("--sd-winctrl-h") !== hVal) {
+            winControlsGlassEl.style.setProperty("--sd-winctrl-h", hVal);
+        }
+        winControlsMeasured = true;
+    }
+
+    function onWindowResize() {
+        if (winResizeTimer) clearTimeout(winResizeTimer);
+        winResizeTimer = setTimeout(() => {
+            winResizeTimer = null;
+            syncWinControlsGlass({ force: true });
+        }, 150);
+    }
+
+    function onFullscreenChange() {
+        syncWinControlsGlass({ force: true });
+    }
+
+    function setCompare(next) {
+        const bool = Boolean(next);
+        if (typeof onCompareChange === "function") {
+            onCompareChange(bool);
+        }
+        compareActive = typeof getCompareActive === "function" ? Boolean(getCompareActive()) : bool;
+        updateCompareUI();
+    }
+
+    function updateCompareUI() {
+        const topBtn = document.getElementById("sd-compare-btn");
+        if (topBtn) {
+            topBtn.classList.toggle("is-active", compareActive);
+            topBtn.setAttribute("aria-pressed", compareActive ? "true" : "false");
+        }
+        if (modalCompareBtn) {
+            modalCompareBtn.classList.toggle("is-active", compareActive);
+            modalCompareBtn.setAttribute("aria-pressed", compareActive ? "true" : "false");
+        }
+        updateStatus(getStatus());
+    }
 
     function buildRangeRow({ key, label, min, max, step, format }) {
         const row = document.createElement("div");
@@ -111,10 +278,25 @@ export function createSettingsUI({ store, getStatus }) {
         input.max = String(max);
         input.step = String(step);
 
+        let pendingRaf = null;
+        let pendingVal = null;
         input.addEventListener("input", () => {
             const val = Number(input.value);
             valueEl.textContent = format(val);
-            store.update({ [key]: val });
+            updateRangeFill(input);
+            pendingVal = val;
+            if (pendingRaf !== null) return;
+            const schedule =
+                typeof requestAnimationFrame === "function"
+                    ? requestAnimationFrame
+                    : (cb) => setTimeout(cb, 16);
+            pendingRaf = schedule(() => {
+                pendingRaf = null;
+                if (pendingVal !== null) {
+                    store.update({ [key]: pendingVal });
+                    pendingVal = null;
+                }
+            });
         });
 
         row.append(head, input);
@@ -122,6 +304,7 @@ export function createSettingsUI({ store, getStatus }) {
             sync: (s) => {
                 input.value = String(s[key]);
                 valueEl.textContent = format(s[key]);
+                updateRangeFill(input);
             }
         });
         return row;
@@ -192,27 +375,556 @@ export function createSettingsUI({ store, getStatus }) {
         controls.set(key, {
             sync: (s) => {
                 for (const [opt, btn] of buttons) {
-                    btn.classList.toggle("is-active", s[key] === opt);
+                    const active = s[key] === opt;
+                    btn.classList.toggle("is-active", active);
+                    btn.setAttribute("aria-pressed", active ? "true" : "false");
                 }
             }
         });
         return row;
     }
 
-    function selectTab(id, titleText) {
+    function buildModeSwatchRow() {
+        const row = document.createElement("div");
+        row.className = "sd-field sd-field-segmented";
+
+        const title = document.createElement("span");
+        title.className = "sd-field-label";
+        title.textContent = tr("field.style");
+
+        const group = document.createElement("div");
+        group.className = "sd-mode-grid";
+        group.setAttribute("role", "group");
+        group.setAttribute("aria-label", tr("field.style"));
+
+        const buttons = new Map();
+        for (const mode of BG_MODES) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "sd-mode-btn";
+            btn.dataset.mode = mode;
+
+            const swatch = document.createElement("span");
+            swatch.className = `sd-mode-swatch sw-${mode}`;
+            swatch.setAttribute("aria-hidden", "true");
+
+            const meta = document.createElement("span");
+            meta.className = "sd-mode-meta";
+            const name = document.createElement("strong");
+            name.textContent = tr(`mode.${mode}`);
+            const sub = document.createElement("em");
+            sub.textContent = tr(`mode.${mode}.desc`);
+            meta.append(name, sub);
+
+            btn.append(swatch, meta);
+            btn.addEventListener("click", () => {
+                store.update({ bgMode: mode });
+            });
+            group.appendChild(btn);
+            buttons.set(mode, btn);
+        }
+
+        row.append(title, group);
+        controls.set("bgMode", {
+            sync: (s) => {
+                for (const [mode, btn] of buttons) {
+                    const active = s.bgMode === mode;
+                    btn.classList.toggle("is-active", active);
+                    btn.setAttribute("aria-pressed", active ? "true" : "false");
+                }
+            }
+        });
+        return row;
+    }
+
+    function buildPresetsPane() {
+        const pane = document.createElement("section");
+        pane.className = "sd-sp-pane";
+        pane.setAttribute("role", "tabpanel");
+
+        presetCards.clear();
+
+        const headerRow = document.createElement("div");
+        headerRow.className = "sd-presets-meta";
+        activePresetBadgeEl = document.createElement("span");
+        activePresetBadgeEl.className = "sd-preset-current";
+        headerRow.appendChild(activePresetBadgeEl);
+
+        const grid = document.createElement("div");
+        grid.className = "sd-preset-grid";
+
+        for (const preset of PRESETS) {
+            const card = document.createElement("button");
+            card.type = "button";
+            card.className = "sd-preset-card";
+            card.dataset.preset = preset.id;
+
+            const top = document.createElement("div");
+            top.className = "sd-preset-top";
+
+            const swatches = document.createElement("span");
+            swatches.className = "sd-preset-swatches";
+            swatches.setAttribute("aria-hidden", "true");
+            for (const c of preset.swatches) {
+                const dot = document.createElement("i");
+                dot.style.background = c;
+                swatches.appendChild(dot);
+            }
+
+            const badge = document.createElement("span");
+            badge.className = "sd-preset-badge";
+            badge.textContent = tr("preset.active");
+
+            top.append(swatches, badge);
+
+            const name = document.createElement("strong");
+            name.className = "sd-preset-name";
+            name.textContent = tr(`preset.${preset.id}.name`);
+
+            const desc = document.createElement("span");
+            desc.className = "sd-preset-desc";
+            desc.textContent = tr(`preset.${preset.id}.desc`);
+
+            card.append(top, name, desc);
+            card.addEventListener("click", () => {
+                store.update({ ...preset.settings });
+            });
+
+            grid.appendChild(card);
+            presetCards.set(preset.id, card);
+        }
+
+        const cfgCard = document.createElement("div");
+        cfgCard.className = "sd-field sd-config-card";
+
+        const cfgHead = document.createElement("div");
+        cfgHead.className = "sd-config-head";
+
+        const cfgTitle = document.createElement("span");
+        cfgTitle.className = "sd-field-label";
+        cfgTitle.textContent = tr("config.title");
+
+        const cfgBtns = document.createElement("div");
+        cfgBtns.className = "sd-config-actions";
+
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "sd-chip-btn";
+        copyBtn.innerHTML = `${ICON_COPY}<span>${tr("config.copy")}</span>`;
+        const copyLabel = copyBtn.querySelector("span");
+
+        const importToggleBtn = document.createElement("button");
+        importToggleBtn.type = "button";
+        importToggleBtn.className = "sd-chip-btn";
+        importToggleBtn.innerHTML = `${ICON_IMPORT}<span>${tr("config.import")}</span>`;
+
+        cfgBtns.append(copyBtn, importToggleBtn);
+        cfgHead.append(cfgTitle, cfgBtns);
+
+        const drawer = document.createElement("div");
+        drawer.className = "sd-import-drawer";
+        drawer.hidden = !importOpen;
+
+        const textarea = document.createElement("textarea");
+        textarea.className = "sd-import-textarea";
+        textarea.rows = 4;
+        textarea.spellcheck = false;
+        textarea.placeholder = tr("config.placeholder");
+
+        const drawerFoot = document.createElement("div");
+        drawerFoot.className = "sd-import-foot";
+
+        const feedback = document.createElement("span");
+        feedback.className = "sd-config-feedback";
+        feedback.setAttribute("aria-live", "polite");
+
+        const applyBtn = document.createElement("button");
+        applyBtn.type = "button";
+        applyBtn.className = "sd-apply-btn";
+        applyBtn.textContent = tr("config.apply");
+
+        drawerFoot.append(feedback, applyBtn);
+        drawer.append(textarea, drawerFoot);
+
+        copyBtn.addEventListener("click", async () => {
+            const json = exportSettingsJson(store.get());
+            const ok = await copyTextSafe(json);
+            if (copyLabel) copyLabel.textContent = ok ? tr("config.copied") : tr("config.copyFailed");
+            copyBtn.classList.toggle("is-ok", ok);
+            setTimeout(() => {
+                if (copyLabel) copyLabel.textContent = tr("config.copy");
+                copyBtn.classList.remove("is-ok");
+            }, 1800);
+        });
+
+        importToggleBtn.addEventListener("click", () => {
+            importOpen = !importOpen;
+            drawer.hidden = !importOpen;
+            importToggleBtn.classList.toggle("is-active", importOpen);
+            if (importOpen) {
+                textarea.focus();
+            }
+        });
+
+        applyBtn.addEventListener("click", () => {
+            const res = parseSettingsImport(textarea.value);
+            if (res.ok) {
+                store.update(res.settings);
+                feedback.textContent = tr("config.imported");
+                feedback.classList.remove("is-error");
+                feedback.classList.add("is-ok");
+            } else {
+                feedback.textContent = tr("config.invalid");
+                feedback.classList.remove("is-ok");
+                feedback.classList.add("is-error");
+            }
+        });
+
+        cfgCard.append(cfgHead, drawer);
+        pane.append(headerRow, grid, cfgCard);
+        return pane;
+    }
+
+    function getTabsMeta() {
+        return [
+            { id: "background", label: tr("tabs.background"), icon: ICON_TAB_BG },
+            { id: "motion", label: tr("tabs.motion"), icon: ICON_TAB_MOTION },
+            { id: "interface", label: tr("tabs.interface"), icon: ICON_TAB_UI },
+            { id: "presets", label: tr("tabs.presets"), icon: ICON_TAB_PRESETS }
+        ];
+    }
+
+    function selectTab(id) {
         activeTab = id;
+        const meta = getTabsMeta();
         for (const [key, btn] of tabButtons) {
-            btn.toggleAttribute("data-active", key === id);
-            btn.classList.toggle("is-active", key === id);
+            const active = key === id;
+            btn.toggleAttribute("data-active", active);
+            btn.classList.toggle("is-active", active);
+            btn.setAttribute("aria-selected", active ? "true" : "false");
+            btn.tabIndex = active ? 0 : -1;
         }
         for (const [key, pane] of tabPanes) {
             const match = key === id;
             pane.hidden = !match;
             pane.classList.toggle("is-active", match);
         }
-        if (paneTitleEl && titleText) {
-            paneTitleEl.textContent = titleText;
+        if (paneTitleEl) {
+            paneTitleEl.textContent = meta.find((m) => m.id === id)?.label || tr("tabs.background");
         }
+    }
+
+    function renderModalContents() {
+        if (!backdropEl) return;
+        const modal = backdropEl.querySelector("#sd-settings-modal");
+        if (!modal) return;
+
+        modal.replaceChildren();
+        controls.clear();
+        tabButtons.clear();
+        tabPanes.clear();
+        langButtons.clear();
+        lastRenderedLang = lang();
+
+        modal.setAttribute("aria-label", tr("action.settingsTitle"));
+
+        // ── Left Sidebar ──
+        const sidebar = document.createElement("aside");
+        sidebar.className = "sd-sp-sidebar";
+
+        const brand = document.createElement("div");
+        brand.className = "sd-sp-brand";
+        const brandRow = document.createElement("div");
+        brandRow.className = "sd-sp-brand-row";
+
+        const logoWrap = document.createElement("span");
+        logoWrap.className = "sd-sp-logo";
+        logoWrap.innerHTML = ICON_LOGO;
+
+        const h2 = document.createElement("h2");
+        h2.className = "sd-sp-title";
+        h2.textContent = "ChromaGlass";
+
+        const ver = document.createElement("span");
+        ver.className = "sd-sp-version";
+        ver.textContent = VERSION_LABEL;
+
+        brandRow.append(logoWrap, h2, ver);
+
+        const statusPill = document.createElement("span");
+        statusPill.className = "sd-status-pill";
+        statusTextEl = document.createElement("span");
+        statusTextEl.textContent = formatStatusText(getStatus(), lang());
+        statusPill.appendChild(statusTextEl);
+
+        brand.append(brandRow, statusPill);
+
+        const nav = document.createElement("nav");
+        nav.className = "sd-sp-tabs";
+        nav.setAttribute("role", "tablist");
+        nav.setAttribute("aria-label", tr("tabs.aria"));
+
+        const tabsMeta = getTabsMeta();
+        tabsMeta.forEach((tab, idx) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.id = `sd-tab-${tab.id}`;
+            btn.className = "sd-sp-tab";
+            btn.setAttribute("role", "tab");
+            btn.setAttribute("aria-controls", `sd-pane-${tab.id}`);
+            btn.innerHTML = `<span class="sd-sp-tab-icon">${tab.icon}</span><span>${tab.label}</span>`;
+            btn.addEventListener("click", (e) => {
+                e.preventDefault();
+                selectTab(tab.id);
+            });
+            btn.addEventListener("keydown", (e) => {
+                if (e.key === "ArrowDown" || e.key === "ArrowRight") {
+                    e.preventDefault();
+                    const nextTab = tabsMeta[(idx + 1) % tabsMeta.length];
+                    selectTab(nextTab.id);
+                    tabButtons.get(nextTab.id)?.focus();
+                } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
+                    e.preventDefault();
+                    const prevTab = tabsMeta[(idx - 1 + tabsMeta.length) % tabsMeta.length];
+                    selectTab(prevTab.id);
+                    tabButtons.get(prevTab.id)?.focus();
+                }
+            });
+            nav.appendChild(btn);
+            tabButtons.set(tab.id, btn);
+        });
+
+        const langWrap = document.createElement("div");
+        langWrap.className = "sd-lang-block";
+        const langLabel = document.createElement("span");
+        langLabel.className = "sd-lang-label";
+        langLabel.textContent = tr("action.language");
+
+        const langGroup = document.createElement("div");
+        langGroup.className = "sd-lang-switch";
+        langGroup.setAttribute("role", "group");
+        langGroup.setAttribute("aria-label", tr("action.language"));
+
+        for (const code of SUPPORTED_LANGUAGES) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "sd-lang-btn";
+            btn.dataset.lang = code;
+            btn.textContent = LANGUAGE_LABELS[code];
+            btn.addEventListener("click", () => {
+                store.update({ language: code });
+            });
+            langGroup.appendChild(btn);
+            langButtons.set(code, btn);
+        }
+        langWrap.append(langLabel, langGroup);
+
+        const sidebarFooter = document.createElement("div");
+        sidebarFooter.className = "sd-sp-sidebar-footer";
+
+        const resetBtn = document.createElement("button");
+        resetBtn.type = "button";
+        resetBtn.className = "sd-reset-btn";
+        resetBtn.textContent = tr("action.reset");
+        resetBtn.addEventListener("click", () => {
+            store.update({ ...DEFAULT_SETTINGS, language: lang() });
+            resetBtn.classList.remove("is-flashing");
+            void resetBtn.offsetWidth;
+            resetBtn.classList.add("is-flashing");
+            if (flashTimer) clearTimeout(flashTimer);
+            flashTimer = setTimeout(() => resetBtn.classList.remove("is-flashing"), 620);
+        });
+
+        const hint = document.createElement("span");
+        hint.className = "sd-footer-hint";
+        hint.textContent = tr("hint.shortcuts");
+
+        sidebarFooter.append(resetBtn, hint);
+        sidebar.append(brand, nav, langWrap, sidebarFooter);
+
+        // ── Right Pane ──
+        const mainPane = document.createElement("div");
+        mainPane.className = "sd-sp-main";
+
+        const paneHeader = document.createElement("header");
+        paneHeader.className = "sd-sp-pane-header";
+
+        paneTitleEl = document.createElement("h3");
+        paneTitleEl.className = "sd-sp-pane-title";
+
+        const headerActions = document.createElement("div");
+        headerActions.className = "sd-sp-header-actions";
+
+        modalCompareBtn = document.createElement("button");
+        modalCompareBtn.type = "button";
+        modalCompareBtn.id = "sd-modal-compare-btn";
+        modalCompareBtn.className = "sd-compare-pill-btn";
+        modalCompareBtn.title = tr("action.compareTip");
+        modalCompareBtn.innerHTML = `${ICON_COMPARE}<span>${tr("action.compare")}</span>`;
+        modalCompareBtn.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setCompare(!compareActive);
+        });
+
+        const closeBtn = document.createElement("button");
+        closeBtn.type = "button";
+        closeBtn.id = "sd-modal-close-btn";
+        closeBtn.className = "sd-close-btn";
+        closeBtn.setAttribute("aria-label", tr("action.close"));
+        closeBtn.innerHTML = ICON_CLOSE;
+        closeBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+        closeBtn.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            close();
+        });
+
+        headerActions.append(modalCompareBtn, closeBtn);
+        paneHeader.append(paneTitleEl, headerActions);
+
+        const body = document.createElement("div");
+        body.className = "sd-modal-body";
+
+        const bgPane = document.createElement("section");
+        bgPane.id = "sd-pane-background";
+        bgPane.className = "sd-sp-pane";
+        bgPane.setAttribute("role", "tabpanel");
+        bgPane.setAttribute("aria-labelledby", "sd-tab-background");
+        bgPane.append(
+            buildModeSwatchRow(),
+            buildSegmentedRow({
+                key: "fpsCap",
+                label: tr("field.fpsCap"),
+                options: FPS_CAPS,
+                labelMap: { 15: "15 FPS", 30: "30 FPS", 60: "60 FPS" }
+            }),
+            buildRangeRow({
+                key: "blurPasses",
+                label: tr("field.blurPasses"),
+                min: 4,
+                max: 12,
+                step: 1,
+                format: (v) => tr("field.blurPasses.val", { v })
+            }),
+            buildRangeRow({
+                key: "saturation",
+                label: tr("field.saturation"),
+                min: 0.8,
+                max: 2.4,
+                step: 0.05,
+                format: (v) => `${v.toFixed(2)}×`
+            }),
+            buildRangeRow({
+                key: "brightness",
+                label: tr("field.brightness"),
+                min: 0.25,
+                max: 1.0,
+                step: 0.02,
+                format: (v) => `${Math.round(v * 100)}%`
+            }),
+            buildRangeRow({
+                key: "vignette",
+                label: tr("field.vignette"),
+                min: 0,
+                max: 1,
+                step: 0.05,
+                format: (v) => `${Math.round(v * 100)}%`
+            }),
+            buildToggleRow({
+                key: "filmGrain",
+                label: tr("field.filmGrain"),
+                description: tr("field.filmGrain.desc")
+            })
+        );
+
+        const motionPane = document.createElement("section");
+        motionPane.id = "sd-pane-motion";
+        motionPane.className = "sd-sp-pane";
+        motionPane.setAttribute("role", "tabpanel");
+        motionPane.setAttribute("aria-labelledby", "sd-tab-motion");
+        motionPane.append(
+            buildToggleRow({
+                key: "musicReactive",
+                label: tr("field.musicReactive"),
+                description: tr("field.musicReactive.desc")
+            }),
+            buildRangeRow({
+                key: "motionIntensity",
+                label: tr("field.motionIntensity"),
+                min: 0.5,
+                max: 2.5,
+                step: 0.05,
+                format: (v) => `${v.toFixed(2)}×`
+            }),
+            buildToggleRow({
+                key: "reactiveUiGlow",
+                label: tr("field.reactiveUiGlow"),
+                description: tr("field.reactiveUiGlow.desc")
+            })
+        );
+
+        const interfacePane = document.createElement("section");
+        interfacePane.id = "sd-pane-interface";
+        interfacePane.className = "sd-sp-pane";
+        interfacePane.setAttribute("role", "tabpanel");
+        interfacePane.setAttribute("aria-labelledby", "sd-tab-interface");
+        interfacePane.append(
+            buildSegmentedRow({
+                key: "progressBarStyle",
+                label: tr("field.progressBarStyle"),
+                options: PROGRESS_STYLES,
+                labelMap: {
+                    accent: tr("progress.accent"),
+                    white: tr("progress.white")
+                }
+            }),
+            buildRangeRow({
+                key: "glassOpacity",
+                label: tr("field.glassOpacity"),
+                min: 0.1,
+                max: 0.42,
+                step: 0.02,
+                format: (v) => `${Math.round(v * 100)}%`
+            }),
+            buildToggleRow({
+                key: "npvCanvasStyle",
+                label: tr("field.npvCanvasStyle"),
+                description: tr("field.npvCanvasStyle.desc")
+            }),
+            buildToggleRow({
+                key: "enhancedPlayerBar",
+                label: tr("field.enhancedPlayerBar"),
+                description: tr("field.enhancedPlayerBar.desc")
+            }),
+            buildToggleRow({
+                key: "showYearLine",
+                label: tr("field.showYearLine"),
+                description: tr("field.showYearLine.desc")
+            }),
+            buildToggleRow({
+                key: "autoPauseSpicyLyrics",
+                label: tr("field.autoPauseSpicyLyrics"),
+                description: tr("field.autoPauseSpicyLyrics.desc")
+            })
+        );
+
+        const presetsPane = buildPresetsPane();
+        presetsPane.id = "sd-pane-presets";
+        presetsPane.setAttribute("aria-labelledby", "sd-tab-presets");
+
+        tabPanes.set("background", bgPane);
+        tabPanes.set("motion", motionPane);
+        tabPanes.set("interface", interfacePane);
+        tabPanes.set("presets", presetsPane);
+        body.append(bgPane, motionPane, interfacePane, presetsPane);
+
+        mainPane.append(paneHeader, body);
+        modal.append(sidebar, mainPane);
+
+        selectTab(activeTab);
+        syncControls(store.get());
+        updateCompareUI();
     }
 
     function createModal() {
@@ -230,208 +942,9 @@ export function createSettingsUI({ store, getStatus }) {
         modal.className = "sd-sp";
         modal.setAttribute("role", "dialog");
         modal.setAttribute("aria-modal", "true");
-        modal.setAttribute("aria-label", "SpicyTheme Settings");
 
-        // ── Left Sidebar ──
-        const sidebar = document.createElement("aside");
-        sidebar.className = "sd-sp-sidebar";
-
-        const brand = document.createElement("div");
-        brand.className = "sd-sp-brand";
-        const brandRow = document.createElement("div");
-        brandRow.className = "sd-sp-brand-row";
-        const h2 = document.createElement("h2");
-        h2.className = "sd-sp-title";
-        h2.textContent = "SpicyTheme";
-        const ver = document.createElement("span");
-        ver.className = "sd-sp-version";
-        ver.textContent = VERSION_LABEL;
-        brandRow.append(h2, ver);
-
-        statusEl = document.createElement("span");
-        statusEl.className = "sd-status-pill";
-        statusEl.textContent = formatStatusText(getStatus());
-        brand.append(brandRow, statusEl);
-
-        const nav = document.createElement("nav");
-        nav.className = "sd-sp-tabs";
-        nav.setAttribute("aria-label", "Settings sections");
-
-        const tabsMeta = [
-            { id: "background", label: "Background", icon: ICON_TAB_BG },
-            { id: "motion", label: "Motion", icon: ICON_TAB_MOTION },
-            { id: "interface", label: "Interface", icon: ICON_TAB_UI }
-        ];
-
-        for (const tab of tabsMeta) {
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = "sd-sp-tab";
-            btn.innerHTML = `<span class="sd-sp-tab-icon">${tab.icon}</span><span>${tab.label}</span>`;
-            btn.addEventListener("click", (e) => {
-                e.preventDefault();
-                selectTab(tab.id, tab.label);
-            });
-            nav.appendChild(btn);
-            tabButtons.set(tab.id, btn);
-        }
-
-        const sidebarFooter = document.createElement("div");
-        sidebarFooter.className = "sd-sp-sidebar-footer";
-
-        const resetBtn = document.createElement("button");
-        resetBtn.type = "button";
-        resetBtn.className = "sd-reset-btn";
-        resetBtn.textContent = "Reset to Defaults";
-        resetBtn.addEventListener("click", () => {
-            store.update(DEFAULT_SETTINGS);
-        });
-
-        const hint = document.createElement("span");
-        hint.className = "sd-footer-hint";
-        hint.textContent = "Ctrl+Shift+D • Alt+Z";
-
-        sidebarFooter.append(resetBtn, hint);
-        sidebar.append(brand, nav, sidebarFooter);
-
-        // ── Right Pane ──
-        const mainPane = document.createElement("div");
-        mainPane.className = "sd-sp-main";
-
-        const paneHeader = document.createElement("header");
-        paneHeader.className = "sd-sp-pane-header";
-
-        paneTitleEl = document.createElement("h3");
-        paneTitleEl.className = "sd-sp-pane-title";
-        paneTitleEl.textContent = "Background";
-
-        const closeBtn = document.createElement("button");
-        closeBtn.type = "button";
-        closeBtn.id = "sd-modal-close-btn";
-        closeBtn.className = "sd-close-btn";
-        closeBtn.setAttribute("aria-label", "Close settings");
-        closeBtn.innerHTML = ICON_CLOSE;
-        closeBtn.addEventListener("pointerdown", (e) => {
-            e.stopPropagation();
-        });
-        closeBtn.addEventListener("click", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            close();
-        });
-
-        paneHeader.append(paneTitleEl, closeBtn);
-
-        const body = document.createElement("div");
-        body.className = "sd-modal-body";
-
-        const bgPane = document.createElement("section");
-        bgPane.className = "sd-sp-pane";
-        bgPane.append(
-            buildSegmentedRow({
-                key: "bgMode",
-                label: "Style",
-                options: BG_MODES,
-                labelMap: MODE_LABELS
-            }),
-            buildSegmentedRow({
-                key: "fpsCap",
-                label: "WebGL FPS Cap",
-                options: FPS_CAPS,
-                labelMap: { 15: "15 FPS", 30: "30 FPS", 60: "60 FPS" }
-            }),
-            buildRangeRow({
-                key: "blurPasses",
-                label: "Blur Intensity",
-                min: 4,
-                max: 12,
-                step: 1,
-                format: (v) => `${v} passes`
-            }),
-            buildRangeRow({
-                key: "saturation",
-                label: "Saturation",
-                min: 0.8,
-                max: 2.4,
-                step: 0.05,
-                format: (v) => `${v.toFixed(2)}×`
-            }),
-            buildRangeRow({
-                key: "brightness",
-                label: "Brightness",
-                min: 0.25,
-                max: 1.0,
-                step: 0.02,
-                format: (v) => `${Math.round(v * 100)}%`
-            }),
-            buildRangeRow({
-                key: "vignette",
-                label: "Edge Vignette",
-                min: 0,
-                max: 1,
-                step: 0.05,
-                format: (v) => `${Math.round(v * 100)}%`
-            })
-        );
-
-        const motionPane = document.createElement("section");
-        motionPane.className = "sd-sp-pane";
-        motionPane.append(
-            buildToggleRow({
-                key: "musicReactive",
-                label: "Music-Reactive Flow",
-                description: "Speed and subtle zoom follow track energy and ease down on pause."
-            }),
-            buildRangeRow({
-                key: "motionIntensity",
-                label: "Motion Intensity",
-                min: 0.5,
-                max: 2.5,
-                step: 0.05,
-                format: (v) => `${v.toFixed(2)}×`
-            })
-        );
-
-        const interfacePane = document.createElement("section");
-        interfacePane.className = "sd-sp-pane";
-        interfacePane.append(
-            buildToggleRow({
-                key: "npvCanvasStyle",
-                label: "NPV Canvas Glow & Mask",
-                description: "Soft gradient mask and ambient cover glow on the Now Playing panel."
-            }),
-            buildToggleRow({
-                key: "enhancedPlayerBar",
-                label: "Liquid Glass Player Bar",
-                description: "Frosted floating bar, glowing album cover, and bright pill progress bar."
-            }),
-            buildToggleRow({
-                key: "zenMode",
-                label: "Zen / Compact Mode (Alt+Z)",
-                description: "Hide promo clutter and soften idle navigation chrome."
-            }),
-            buildToggleRow({
-                key: "showYearLine",
-                label: "Show Album & Year Line",
-                description: "Display album title and release year under the track info."
-            }),
-            buildToggleRow({
-                key: "autoPauseSpicyLyrics",
-                label: "Auto-Pause on Spicy Lyrics",
-                description: "Suspend our WebGL shader while Spicy Lyrics is open fullscreen."
-            })
-        );
-
-        tabPanes.set("background", bgPane);
-        tabPanes.set("motion", motionPane);
-        tabPanes.set("interface", interfacePane);
-        body.append(bgPane, motionPane, interfacePane);
-
-        mainPane.append(paneHeader, body);
-        modal.append(sidebar, mainPane);
         backdropEl.appendChild(modal);
 
-        // Only a press that began on the backdrop closes the modal; dragging a slider outside never does.
         let pressedBackdrop = false;
         backdropEl.addEventListener("pointerdown", (e) => {
             pressedBackdrop = e.target === backdropEl;
@@ -445,21 +958,59 @@ export function createSettingsUI({ store, getStatus }) {
         });
 
         document.body.appendChild(backdropEl);
-        selectTab(activeTab, tabsMeta.find((t) => t.id === activeTab)?.label || "Background");
-        syncControls(store.get());
+        renderModalContents();
         return backdropEl;
     }
 
     function syncControls(settings) {
+        const currentLang = resolveLanguage(settings.language);
+        if (backdropEl && lastRenderedLang !== currentLang) {
+            renderModalContents();
+            syncTopbarLabels();
+            return;
+        }
+
         for (const ctrl of controls.values()) {
             ctrl.sync(settings);
         }
-        const zenBtn = document.getElementById("sd-topbar-zen-btn");
-        if (zenBtn) zenBtn.classList.toggle("is-active", Boolean(settings.zenMode));
+
+        for (const [code, btn] of langButtons) {
+            const active = code === currentLang;
+            btn.classList.toggle("is-active", active);
+            btn.setAttribute("aria-pressed", active ? "true" : "false");
+        }
+
+        const activePreset = detectActivePreset(settings);
+        for (const [id, card] of presetCards) {
+            const active = id === activePreset;
+            card.classList.toggle("is-active", active);
+            card.setAttribute("aria-pressed", active ? "true" : "false");
+        }
+        if (activePresetBadgeEl) {
+            activePresetBadgeEl.textContent = activePreset
+                ? `${tr("preset.active")}: ${tr(`preset.${activePreset}.name`)}`
+                : tr("preset.custom");
+        }
+
+        syncTopbarLabels();
+        updateStatus(getStatus());
+    }
+
+    function syncTopbarLabels() {
+        const cmpBtn = document.getElementById("sd-compare-btn");
+        if (cmpBtn) {
+            cmpBtn.title = tr("action.compareTip");
+            cmpBtn.setAttribute("aria-label", tr("action.compare"));
+        }
+        const setBtn = document.getElementById("sd-topbar-settings-btn");
+        if (setBtn) {
+            setBtn.title = tr("action.settingsTip");
+            setBtn.setAttribute("aria-label", tr("action.settingsTitle"));
+        }
     }
 
     function updateStatus(status) {
-        if (statusEl) statusEl.textContent = formatStatusText(status);
+        if (statusTextEl) statusTextEl.textContent = formatStatusText(status, lang());
     }
 
     function open() {
@@ -487,6 +1038,21 @@ export function createSettingsUI({ store, getStatus }) {
         else open();
     }
 
+    function clearHoldTimer() {
+        if (holdTimer) {
+            clearTimeout(holdTimer);
+            holdTimer = null;
+        }
+    }
+
+    function releaseHold() {
+        clearHoldTimer();
+        if (holdEngaged) {
+            holdEngaged = false;
+            setCompare(false);
+        }
+    }
+
     function ensureTopbarButtons() {
         const host = findTopbarHost();
         if (!host) return false;
@@ -501,20 +1067,60 @@ export function createSettingsUI({ store, getStatus }) {
             host.insertBefore(pill, host.firstChild);
         }
 
-        if (!pill.querySelector("#sd-topbar-zen-btn")) {
-            const zenBtn = document.createElement("button");
-            zenBtn.id = "sd-topbar-zen-btn";
-            zenBtn.type = "button";
-            zenBtn.className = "sd-topbar-btn";
-            zenBtn.setAttribute("aria-label", "Toggle Zen Mode");
-            zenBtn.title = "Zen / Compact Mode (Alt+Z)";
-            zenBtn.innerHTML = ICON_ZEN;
-            zenBtn.classList.toggle("is-active", Boolean(store.get().zenMode));
-            zenBtn.addEventListener("click", (e) => {
+        if (!pill.querySelector("#sd-compare-btn")) {
+            const cmpBtn = document.createElement("button");
+            cmpBtn.id = "sd-compare-btn";
+            cmpBtn.type = "button";
+            cmpBtn.className = "sd-topbar-btn";
+            cmpBtn.setAttribute("aria-label", tr("action.compare"));
+            cmpBtn.setAttribute("aria-pressed", compareActive ? "true" : "false");
+            cmpBtn.title = tr("action.compareTip");
+            cmpBtn.innerHTML = ICON_COMPARE;
+
+            let pointerDownAt = 0;
+            cmpBtn.addEventListener("pointerdown", (e) => {
+                if (e.button !== 0) return;
                 e.stopPropagation();
-                store.update({ zenMode: !store.get().zenMode });
+                pointerDownAt = performance.now();
+                holdEngaged = false;
+                clearHoldTimer();
+                if (!compareActive) {
+                    holdTimer = setTimeout(() => {
+                        holdEngaged = true;
+                        setCompare(true);
+                    }, HOLD_DELAY_MS);
+                }
             });
-            pill.appendChild(zenBtn);
+            cmpBtn.addEventListener("pointerup", (e) => {
+                e.stopPropagation();
+                clearHoldTimer();
+                if (holdEngaged) {
+                    holdEngaged = false;
+                    setCompare(false);
+                    return;
+                }
+                if (pointerDownAt > 0) {
+                    setCompare(!compareActive);
+                }
+                pointerDownAt = 0;
+            });
+            cmpBtn.addEventListener("pointercancel", () => {
+                pointerDownAt = 0;
+                releaseHold();
+            });
+            cmpBtn.addEventListener("pointerleave", () => {
+                if (holdEngaged) releaseHold();
+                else clearHoldTimer();
+            });
+            cmpBtn.addEventListener("click", (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.detail === 0) {
+                    setCompare(!compareActive);
+                }
+            });
+
+            pill.appendChild(cmpBtn);
         }
 
         if (!pill.querySelector("#sd-topbar-settings-btn")) {
@@ -522,8 +1128,8 @@ export function createSettingsUI({ store, getStatus }) {
             btn.id = "sd-topbar-settings-btn";
             btn.type = "button";
             btn.className = "sd-topbar-btn";
-            btn.setAttribute("aria-label", "SpicyTheme Settings");
-            btn.title = "SpicyTheme Settings (Ctrl+Shift+D)";
+            btn.setAttribute("aria-label", tr("action.settingsTitle"));
+            btn.title = tr("action.settingsTip");
             btn.innerHTML = ICON_SLIDERS;
             btn.addEventListener("click", (e) => {
                 e.stopPropagation();
@@ -532,6 +1138,8 @@ export function createSettingsUI({ store, getStatus }) {
             pill.appendChild(btn);
         }
 
+        syncWinControlsGlass({ force: true });
+        updateCompareUI();
         return true;
     }
 
@@ -547,16 +1155,15 @@ export function createSettingsUI({ store, getStatus }) {
     }
 
     function ensureMounted() {
+        syncWinControlsGlass({ force: false });
         const pill = document.getElementById("sd-topbar-pill");
         if (
             pill?.isConnected &&
-            pill.querySelector("#sd-topbar-settings-btn") &&
-            pill.querySelector("#sd-topbar-zen-btn")
+            pill.querySelector("#sd-compare-btn") &&
+            pill.querySelector("#sd-topbar-settings-btn")
         ) {
             return true;
         }
-        // Spotify's React shell can replace topbar children on navigation or
-        // layout changes; remount immediately instead of waiting for History.
         mountRetries = 0;
         scheduleTopbarMount();
         return false;
@@ -566,7 +1173,7 @@ export function createSettingsUI({ store, getStatus }) {
         try {
             const Menu = globalThis.Spicetify?.Menu;
             if (typeof Menu?.Item === "function") {
-                const item = new Menu.Item("SpicyTheme Settings", false, open);
+                const item = new Menu.Item("ChromaGlass Settings", false, open);
                 item.register();
             }
         } catch {
@@ -578,26 +1185,41 @@ export function createSettingsUI({ store, getStatus }) {
         const tag = e.target?.tagName?.toLowerCase();
         const isTyping = tag === "input" || tag === "textarea" || e.target?.isContentEditable;
 
-        if (e.key === "Escape" && isOpen) {
-            e.preventDefault();
-            close();
-            return;
+        if (e.key === "Escape") {
+            if (isOpen) {
+                e.preventDefault();
+                close();
+                return;
+            }
+            if (compareActive) {
+                e.preventDefault();
+                setCompare(false);
+                return;
+            }
         }
         if (e.ctrlKey && e.shiftKey && (e.key === "D" || e.key === "d")) {
             e.preventDefault();
             toggle();
             return;
         }
-        if (!isTyping && e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "Z" || e.key === "z")) {
+        if (!isTyping && e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "B" || e.key === "b")) {
             e.preventDefault();
-            store.update({ zenMode: !store.get().zenMode });
+            setCompare(!compareActive);
         }
+    }
+
+    function onWindowBlur() {
+        releaseHold();
     }
 
     function init() {
         registerSpicetifyMenu();
+        syncWinControlsGlass({ force: true });
         scheduleTopbarMount();
         window.addEventListener("keydown", onKeyDown);
+        window.addEventListener("blur", onWindowBlur);
+        window.addEventListener("resize", onWindowResize, { passive: true });
+        document.addEventListener("fullscreenchange", onFullscreenChange);
 
         try {
             globalThis.Spicetify?.Platform?.History?.listen?.(() => {
@@ -617,12 +1239,21 @@ export function createSettingsUI({ store, getStatus }) {
         toggle,
         syncControls,
         updateStatus,
+        setCompareState: (active) => {
+            compareActive = Boolean(active);
+            updateCompareUI();
+        },
         dispose: () => {
+            clearHoldTimer();
+            if (flashTimer) clearTimeout(flashTimer);
             if (mountTimer) clearTimeout(mountTimer);
+            if (winResizeTimer) clearTimeout(winResizeTimer);
             window.removeEventListener("keydown", onKeyDown);
+            window.removeEventListener("blur", onWindowBlur);
+            window.removeEventListener("resize", onWindowResize);
+            document.removeEventListener("fullscreenchange", onFullscreenChange);
             document.getElementById("sd-topbar-pill")?.remove();
-            document.getElementById("sd-topbar-settings-btn")?.remove();
-            document.getElementById("sd-topbar-zen-btn")?.remove();
+            document.getElementById("sd-win-controls-glass")?.remove();
             backdropEl?.remove();
         }
     };

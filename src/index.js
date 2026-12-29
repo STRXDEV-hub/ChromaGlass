@@ -1,20 +1,25 @@
 /**
- * SpicyTheme entry point — wires settings, color extraction, Kawarp backdrop,
- * Music-Reactive audio analysis, compatibility guards, player enhancements, and UI.
- *
- * Includes reactive track/cover hydration guard so Spotify 1.3.x delayed metadata
- * updates never leave the background one track behind.
+ * ChromaGlass v2.0 entry point — wires settings, 3-tone album palettes,
+ * Kawarp backdrop, Music-Reactive audio analysis & UI glow, Before/After
+ * Stock Spotify compare mode, compatibility guards, player enhancements, and UI.
  */
 
 import {
     DEFAULT_ACCENT,
-    adjustAccentForDarkBg,
     buildColorMatrixSvg,
+    buildThemePalette,
     createThemeVarWriter,
     isValidHex,
     pickFromPalette
 } from "./color.js";
-import { applySettingsToDom, createSettingsStore } from "./settings.js";
+import {
+    applySettingsToDom,
+    createSettingsStore,
+    exportSettingsJson,
+    getPresetById,
+    parseSettingsImport
+} from "./settings.js";
+import { resolveLanguage } from "./i18n.js";
 import { TrackMotion } from "./motion.js";
 import { getAudioAnalysis } from "./audioAnalysis.js";
 import { setupHiddenCanvasPauser, setupSpicyLyricsObserver } from "./compat.js";
@@ -22,14 +27,15 @@ import { createBackgroundEngine } from "./background.js";
 import { createPlayerEnhancements, getCoverInfo, readDomNowPlayingCover } from "./playerEnhancements.js";
 import { createSettingsUI } from "./settingsUI.js";
 
-const VERSION = typeof __SD_VERSION__ !== "undefined" ? __SD_VERSION__ : "1.2.0";
+const VERSION = typeof __SD_VERSION__ !== "undefined" ? __SD_VERSION__ : "2.0.0";
 const COLOR_CACHE_MAX = 200;
 const PROBE_DELAYS_MS = [60, 180, 450, 900];
 const STALE_COVER_GUARD_MS = 650;
 const DOM_FALLBACK_AFTER_MS = 180;
-const WATCHER_INTERVAL_MS = 1500;
+const WATCHER_INTERVAL_MS = 4000;
 const MOTION_RETRY_MS = 15000;
-const YEAR_LINE_GUARD_MS = 40;
+const YEAR_LINE_GUARD_MS = 120;
+const YEAR_LINE_WIDGET_SELECTOR = '[data-testid="now-playing-widget"]';
 const YEAR_LINE_BAR_SELECTOR = '[data-testid="now-playing-bar"]';
 
 function waitForSpotify(cb) {
@@ -49,7 +55,9 @@ function boot() {
     const writer = createThemeVarWriter(document.documentElement);
     const colorCache = new Map();
 
-    let appliedHex = null;
+    let appliedPaletteKey = "";
+    let currentPrimaryHex = DEFAULT_ACCENT;
+    let currentCanvasPalette = null;
     let activeTrackUri = "";
     let activeAlbumUri = "";
     let appliedCoverUrl = "";
@@ -65,20 +73,32 @@ function boot() {
     let probeTimers = [];
 
     let spicyLyricsVisible = false;
+    let compareActive = false;
     let settingsUI = null;
     let yearLineObserver = null;
     let yearLineObserverTarget = null;
     let yearLineGuardTimer = null;
 
     applySettingsToDom(store.get(), document.documentElement);
+    document.documentElement.dataset.sdCompare = "0";
     document.documentElement.style.setProperty("--warning_message", " ");
 
     const background = createBackgroundEngine({
         getSettings: () => store.get(),
+        onCoverPalette: (palette, coverUrl) => {
+            if (!palette || coverUrl !== appliedCoverUrl) return;
+            currentCanvasPalette = palette;
+            if (accentResolvedForUri === activeTrackUri && isValidHex(currentPrimaryHex)) {
+                applyAccentColor(currentPrimaryHex, activeTrackUri, palette);
+            } else if (isValidHex(palette.accent) && accentResolvedForUri !== activeTrackUri) {
+                accentResolvedForUri = activeTrackUri;
+                applyAccentColor(palette.accent, activeTrackUri, palette);
+            }
+        },
         onFallbackColor: (hex, coverUrl) => {
             if (isValidHex(hex) && coverUrl === appliedCoverUrl && accentResolvedForUri !== activeTrackUri) {
                 accentResolvedForUri = activeTrackUri;
-                applyAccentColor(hex, activeTrackUri);
+                applyAccentColor(hex, activeTrackUri, currentCanvasPalette);
             }
         },
         onStatusChange: (status) => {
@@ -90,9 +110,21 @@ function boot() {
         getSettings: () => store.get()
     });
 
+    function setCompareMode(next) {
+        const bool = Boolean(next);
+        if (compareActive === bool) return compareActive;
+        compareActive = bool;
+        document.documentElement.dataset.sdCompare = compareActive ? "1" : "0";
+        background.setSuspended("compare", compareActive);
+        settingsUI?.setCompareState?.(compareActive, { showBanner: compareActive });
+        return compareActive;
+    }
+
     settingsUI = createSettingsUI({
         store,
-        getStatus: () => background.getStatus()
+        getStatus: () => background.getStatus(),
+        onCompareChange: (next) => setCompareMode(next),
+        getCompareActive: () => compareActive
     });
 
     function clearProbeTimers() {
@@ -120,34 +152,44 @@ function boot() {
         colorCache.set(uri, hex);
     }
 
-    function applyAccentColor(rawHex, trackUri) {
+    function applyAccentColor(rawHex, trackUri, canvasPalette = null) {
         const safeHex = isValidHex(rawHex) ? rawHex : DEFAULT_ACCENT;
         if (trackUri) cacheColor(trackUri, safeHex);
 
-        const tuned = adjustAccentForDarkBg(safeHex);
-        if (appliedHex === tuned.hex) return;
-        appliedHex = tuned.hex;
+        const palSrc = canvasPalette || currentCanvasPalette;
+        const pal = buildThemePalette(safeHex, palSrc?.accent2 ?? null, palSrc?.accent3 ?? null);
+        const palKey = `${pal.accent}|${pal.accent2}|${pal.accent3}`;
+        currentPrimaryHex = safeHex;
+        if (appliedPaletteKey === palKey) return;
+        appliedPaletteKey = palKey;
 
-        background.setAccent(tuned.hex);
+        background.setAccent(pal.accent);
 
         writer.setMany({
-            "--spice-button": tuned.hex,
-            "--spice-rgb-button": tuned.rgb.join(","),
-            "--spice-button-active": tuned.activeHex,
-            "--spice-rgb-button-active": tuned.activeRgb.join(","),
-            "--spice-text": "#ffffff",
-            "--spice-rgb-text": "255,255,255",
-            "--spice-subtext": "#b8bac2",
-            "--spice-rgb-subtext": "184,186,194",
-            "--spice-selected-row": tuned.activeHex,
-            "--spice-rgb-selected-row": tuned.activeRgb.join(","),
-            "--sd-accent": tuned.hex,
-            "--sd-accent-rgb": tuned.rgb.join(","),
-            "--sd-accent-active": tuned.activeHex,
-            "--sd-glow-rgb": tuned.glowRgb.join(","),
-            "--sd-deep-rgb": tuned.deepRgb.join(","),
-            "--sd-wash-rgb": tuned.washRgb.join(","),
-            "--colormatrix": buildColorMatrixSvg(tuned.hex)
+            "--spice-button": pal.accent,
+            "--spice-rgb-button": pal.accentRgb.join(","),
+            "--spice-button-active": pal.accentActive,
+            "--spice-rgb-button-active": pal.accentActiveRgb.join(","),
+            "--spice-text": "#f5f1ea",
+            "--spice-rgb-text": "245,241,234",
+            "--spice-subtext": "#b8b2a8",
+            "--spice-rgb-subtext": "184,178,168",
+            "--spice-selected-row": pal.accentActive,
+            "--spice-rgb-selected-row": pal.accentActiveRgb.join(","),
+            "--sd-accent": pal.accent,
+            "--sd-accent-rgb": pal.accentRgb.join(","),
+            "--sd-accent-active": pal.accentActive,
+            "--sd-accent-2": pal.accent2,
+            "--sd-accent-2-rgb": pal.accent2Rgb.join(","),
+            "--sd-accent-3": pal.accent3,
+            "--sd-accent-3-rgb": pal.accent3Rgb.join(","),
+            "--sd-glow": pal.glow,
+            "--sd-glow-rgb": pal.glowRgb.join(","),
+            "--sd-deep": pal.deep,
+            "--sd-deep-rgb": pal.deepRgb.join(","),
+            "--sd-wash": pal.wash,
+            "--sd-wash-rgb": pal.washRgb.join(","),
+            "--colormatrix": buildColorMatrixSvg(pal.accent)
         });
     }
 
@@ -155,8 +197,10 @@ function boot() {
         const { uri, albumUri, coverUrl, isLocal, isAd } = info;
         if (isLocal || isAd) return false;
 
+        const canvasPal = background.getCoverPalette(coverUrl) || currentCanvasPalette;
+
         if (uri && colorCache.has(uri)) {
-            applyAccentColor(colorCache.get(uri), uri);
+            applyAccentColor(colorCache.get(uri), uri, canvasPal);
             return true;
         }
 
@@ -167,7 +211,7 @@ function boot() {
                     const pal = await sp.colorExtractor(uri);
                     const hex = pickFromPalette(pal);
                     if (hex) {
-                        if (uri === activeTrackUri) applyAccentColor(hex, uri);
+                        if (uri === activeTrackUri) applyAccentColor(hex, uri, background.getCoverPalette(appliedCoverUrl));
                         return true;
                     }
                 }
@@ -175,7 +219,7 @@ function boot() {
                     const albumPal = await sp.colorExtractor(albumUri);
                     const hex = pickFromPalette(albumPal);
                     if (hex) {
-                        if (uri === activeTrackUri) applyAccentColor(hex, uri);
+                        if (uri === activeTrackUri) applyAccentColor(hex, uri, background.getCoverPalette(appliedCoverUrl));
                         return true;
                     }
                 }
@@ -192,7 +236,7 @@ function boot() {
                 );
                 const hex = res?.data?.trackUnion?.albumOfTrack?.coverArt?.extractedColors?.colorDark?.hex;
                 if (isValidHex(hex)) {
-                    if (uri === activeTrackUri) applyAccentColor(hex.trim(), uri);
+                    if (uri === activeTrackUri) applyAccentColor(hex.trim(), uri, background.getCoverPalette(appliedCoverUrl));
                     return true;
                 }
             }
@@ -202,7 +246,7 @@ function boot() {
 
         const fallback = background.getCoverFallbackColor(coverUrl);
         if (fallback && uri === activeTrackUri) {
-            applyAccentColor(fallback, uri);
+            applyAccentColor(fallback, uri, canvasPal);
             return true;
         }
         return false;
@@ -234,8 +278,6 @@ function boot() {
                 if (ok) {
                     motionRetryAt = 0;
                 } else {
-                    // Transient auth/network errors must not disable music-reactivity
-                    // for the rest of the track; 404s are covered by the TTL cache.
                     motionFailedUri = uri;
                     motionRetryAt = Date.now() + MOTION_RETRY_MS;
                 }
@@ -251,10 +293,12 @@ function boot() {
     function ensureYearLineGuard() {
         enhancements.ensureYearLineMounted();
         if (typeof MutationObserver !== "function") return;
-        const bar = document.querySelector(YEAR_LINE_BAR_SELECTOR);
-        if (!bar || bar === yearLineObserverTarget) return;
+        const target =
+            document.querySelector(YEAR_LINE_WIDGET_SELECTOR) ||
+            document.querySelector(YEAR_LINE_BAR_SELECTOR);
+        if (!target || target === yearLineObserverTarget) return;
         if (yearLineObserver) yearLineObserver.disconnect();
-        yearLineObserverTarget = bar;
+        yearLineObserverTarget = target;
         yearLineObserver = new MutationObserver(() => {
             if (yearLineGuardTimer) return;
             yearLineGuardTimer = setTimeout(() => {
@@ -262,7 +306,7 @@ function boot() {
                 enhancements.ensureYearLineMounted();
             }, YEAR_LINE_GUARD_MS);
         });
-        yearLineObserver.observe(bar, { childList: true, subtree: true });
+        yearLineObserver.observe(target, { childList: true, subtree: true });
     }
 
     function syncPlaybackState(overrideState = null) {
@@ -279,10 +323,10 @@ function boot() {
             activeTrackUri = info.uri;
             activeAlbumUri = info.albumUri;
             accentResolvedForUri = "";
+            currentCanvasPalette = null;
             motionAttemptUri = "";
             motionFailedUri = "";
             motionRetryAt = 0;
-            // Never let the previous track's envelope drive a new track / ad.
             background.setTrackMotion(null);
             scheduleHydrationProbes();
         } else if (info.albumUri) {
@@ -291,12 +335,36 @@ function boot() {
 
         const elapsedSinceChange = trackChangedAt > 0 ? now - trackChangedAt : Infinity;
         if (previousTrackCoverUrl && elapsedSinceChange > STALE_COVER_GUARD_MS) {
-            // Release guard after grace window so different albums that genuinely share art still paint.
             previousTrackCoverUrl = "";
             previousTrackAlbumUri = "";
         }
 
         let coverUrl = info.coverUrl;
+        const yearLineKey = `${info.uri}::${info.albumUri}::${info.albumTitle}::${info.isAd}::${info.isEpisode}`;
+        const wantsMotion =
+            store.get().musicReactive && Boolean(info.uri) && info.uri.startsWith("spotify:track:");
+
+        // Fast-path exit when nothing about track, cover, year line, or accent changed.
+        if (
+            !trackChanged &&
+            !previousTrackCoverUrl &&
+            coverUrl === appliedCoverUrl &&
+            yearLineKey === appliedYearLineKey &&
+            (!info.uri || accentResolvedForUri === info.uri)
+        ) {
+            if (wantsMotion) {
+                if (
+                    motionAttemptUri !== info.uri ||
+                    (motionFailedUri === info.uri && now >= motionRetryAt)
+                ) {
+                    requestMotionForTrack(info.uri);
+                }
+            } else {
+                background.setTrackMotion(null);
+            }
+            return;
+        }
+
         const isDifferentAlbum =
             !info.albumUri || !previousTrackAlbumUri || info.albumUri !== previousTrackAlbumUri;
         let isStalePrevCover = Boolean(
@@ -322,7 +390,6 @@ function boot() {
             previousTrackAlbumUri = "";
         }
 
-        const yearLineKey = `${info.uri}::${info.albumUri}::${info.albumTitle}::${info.isAd}::${info.isEpisode}`;
         if (yearLineKey !== appliedYearLineKey) {
             appliedYearLineKey = yearLineKey;
             enhancements.updateForTrack(info, { pulse: trackChanged });
@@ -340,8 +407,6 @@ function boot() {
                 .catch(() => {});
         }
 
-        const wantsMotion =
-            store.get().musicReactive && Boolean(info.uri) && info.uri.startsWith("spotify:track:");
         if (wantsMotion) {
             if (
                 motionAttemptUri !== info.uri ||
@@ -350,8 +415,6 @@ function boot() {
                 requestMotionForTrack(info.uri);
             }
         } else {
-            // Ads / podcasts / local files / disabled reactivity must not keep
-            // the previous track's envelope active.
             background.setTrackMotion(null);
         }
     }
@@ -397,8 +460,6 @@ function boot() {
         syncPlaybackState(null);
     });
 
-    // Listen directly to Spotify's native PlayerAPI update emitter so metadata/image
-    // hydration ticks after `songchange` apply immediately without waiting.
     try {
         const playerApi = globalThis.Spicetify?.Platform?.PlayerAPI ?? globalThis.Spicetify?.Player?.origin;
         playerApi?._events?.addListener?.("update", (e) => syncPlaybackState(e?.data));
@@ -406,7 +467,6 @@ function boot() {
         /* ignore */
     }
 
-    // Lightweight safety-net poll (skips when hidden; exits in <0.01ms when unchanged).
     setInterval(() => {
         if (document.hidden) return;
         settingsUI?.ensureMounted?.();
@@ -417,25 +477,39 @@ function boot() {
     syncPlaybackState(null);
     ensureYearLineGuard();
 
-    globalThis.SpicyTheme = {
+    globalThis.ChromaGlass = {
         version: VERSION,
         openSettings: () => settingsUI.open(),
         closeSettings: () => settingsUI.close(),
         getSettings: () => store.get(),
         setSettings: (patch) => store.update(patch),
         resetSettings: () => store.reset(),
+        setCompare: (next) => setCompareMode(next),
+        applyPreset: (id) => {
+            const preset = getPresetById(id);
+            if (!preset) return false;
+            store.update({ ...preset.settings });
+            return true;
+        },
+        exportSettings: () => exportSettingsJson(store.get()),
+        importSettings: (rawJson) => {
+            const res = parseSettingsImport(rawJson);
+            if (res.ok) store.update(res.settings);
+            return res;
+        },
+        setLanguage: (lang) => store.update({ language: resolveLanguage(lang) }),
         getStatus: () => ({
             ...background.getStatus(),
+            compareActive,
             activeTrackUri,
             appliedCoverUrl
         }),
         resync: () => syncPlaybackState(null)
     };
-    globalThis.SpicyDynamic = globalThis.SpicyTheme;
 
     try {
         if (typeof globalThis.Spicetify.showNotification === "function") {
-            globalThis.Spicetify.showNotification(`SpicyTheme v${VERSION} active`);
+            globalThis.Spicetify.showNotification(`ChromaGlass v${VERSION} active`);
         }
     } catch {
         /* ignore */

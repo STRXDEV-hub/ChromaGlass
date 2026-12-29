@@ -1,28 +1,137 @@
 /**
- * SpicyTheme settings store — pure logic + DOM projection.
+ * ChromaGlass settings store — pure logic, presets, import/export, and DOM projection.
  */
 
-export const SETTINGS_STORAGE_KEY = "spicy-theme:settings:v2";
-const LEGACY_STORAGE_KEY = "spicy-dynamic:settings:v2";
+import { DEFAULT_LANGUAGE, resolveLanguage } from "./i18n.js";
+
+export const SETTINGS_STORAGE_KEY = "chroma-glass:settings:v2";
 
 export const BG_MODES = Object.freeze(["dynamic", "static", "color", "off"]);
 export const FPS_CAPS = Object.freeze([15, 30, 60]);
+export const PROGRESS_STYLES = Object.freeze(["accent", "white"]);
 
 export const DEFAULT_SETTINGS = Object.freeze({
     bgMode: "dynamic",
     fpsCap: 30,
-    blurPasses: 8,
-    saturation: 1.55,
-    brightness: 0.64,
-    vignette: 0.3,
+    blurPasses: 4,
+    saturation: 1.65,
+    brightness: 0.31,
+    vignette: 0.4,
     musicReactive: true,
     motionIntensity: 1.4,
     npvCanvasStyle: true,
     enhancedPlayerBar: true,
-    zenMode: false,
     autoPauseSpicyLyrics: true,
-    showYearLine: true
+    showYearLine: true,
+    language: DEFAULT_LANGUAGE,
+    filmGrain: true,
+    reactiveUiGlow: true,
+    progressBarStyle: "accent",
+    glassOpacity: 0.22
 });
+
+export const PRESETS = Object.freeze([
+    Object.freeze({
+        id: "spatial",
+        swatches: Object.freeze(["#FFD166", "#FF7A45", "#F13D72"]),
+        settings: Object.freeze({
+            bgMode: "dynamic",
+            fpsCap: 30,
+            blurPasses: 4,
+            saturation: 1.65,
+            brightness: 0.31,
+            vignette: 0.4,
+            musicReactive: true,
+            motionIntensity: 1.4,
+            reactiveUiGlow: true,
+            filmGrain: true,
+            npvCanvasStyle: true,
+            enhancedPlayerBar: true,
+            progressBarStyle: "accent",
+            glassOpacity: 0.22
+        })
+    }),
+    Object.freeze({
+        id: "cinema",
+        swatches: Object.freeze(["#D98A4E", "#7A2E3A", "#1B1224"]),
+        settings: Object.freeze({
+            bgMode: "dynamic",
+            fpsCap: 30,
+            blurPasses: 10,
+            saturation: 1.45,
+            brightness: 0.48,
+            vignette: 0.55,
+            musicReactive: true,
+            motionIntensity: 1.1,
+            reactiveUiGlow: true,
+            filmGrain: true,
+            npvCanvasStyle: true,
+            enhancedPlayerBar: true,
+            progressBarStyle: "accent",
+            glassOpacity: 0.28
+        })
+    }),
+    Object.freeze({
+        id: "vibrant",
+        swatches: Object.freeze(["#63E2C6", "#FF6B4A", "#BC93FF"]),
+        settings: Object.freeze({
+            bgMode: "dynamic",
+            fpsCap: 60,
+            blurPasses: 6,
+            saturation: 2.05,
+            brightness: 0.78,
+            vignette: 0.2,
+            musicReactive: true,
+            motionIntensity: 1.85,
+            reactiveUiGlow: true,
+            filmGrain: false,
+            npvCanvasStyle: true,
+            enhancedPlayerBar: true,
+            progressBarStyle: "accent",
+            glassOpacity: 0.16
+        })
+    }),
+    Object.freeze({
+        id: "minimal",
+        swatches: Object.freeze(["#E5E7EB", "#94A3B8", "#334155"]),
+        settings: Object.freeze({
+            bgMode: "static",
+            fpsCap: 30,
+            blurPasses: 9,
+            saturation: 1.2,
+            brightness: 0.56,
+            vignette: 0.22,
+            musicReactive: false,
+            motionIntensity: 1.0,
+            reactiveUiGlow: false,
+            filmGrain: true,
+            npvCanvasStyle: true,
+            enhancedPlayerBar: true,
+            progressBarStyle: "white",
+            glassOpacity: 0.24
+        })
+    }),
+    Object.freeze({
+        id: "midnight",
+        swatches: Object.freeze(["#8FA2FF", "#3B4B8C", "#0D1021"]),
+        settings: Object.freeze({
+            bgMode: "color",
+            fpsCap: 15,
+            blurPasses: 8,
+            saturation: 1.35,
+            brightness: 0.42,
+            vignette: 0.45,
+            musicReactive: false,
+            motionIntensity: 0.8,
+            reactiveUiGlow: false,
+            filmGrain: true,
+            npvCanvasStyle: true,
+            enhancedPlayerBar: true,
+            progressBarStyle: "white",
+            glassOpacity: 0.32
+        })
+    })
+]);
 
 function clampNumber(value, min, max, fallback) {
     if (value === null || value === undefined) return fallback;
@@ -40,8 +149,13 @@ function roundTo(value, decimals) {
 export function sanitizeSettings(raw) {
     const src = raw && typeof raw === "object" ? raw : {};
     const bgMode = BG_MODES.includes(src.bgMode) ? src.bgMode : DEFAULT_SETTINGS.bgMode;
-    const rawFps = Number(src.fpsCap);
+    const rawFps = src.fpsCap === null || src.fpsCap === undefined || (typeof src.fpsCap === "string" && src.fpsCap.trim() === "")
+        ? NaN
+        : Number(src.fpsCap);
     const fpsCap = FPS_CAPS.includes(rawFps) ? rawFps : DEFAULT_SETTINGS.fpsCap;
+    const progressBarStyle = PROGRESS_STYLES.includes(src.progressBarStyle)
+        ? src.progressBarStyle
+        : DEFAULT_SETTINGS.progressBarStyle;
 
     return {
         bgMode,
@@ -54,17 +168,74 @@ export function sanitizeSettings(raw) {
         motionIntensity: roundTo(clampNumber(src.motionIntensity, 0.5, 2.5, DEFAULT_SETTINGS.motionIntensity), 2),
         npvCanvasStyle: typeof src.npvCanvasStyle === "boolean" ? src.npvCanvasStyle : DEFAULT_SETTINGS.npvCanvasStyle,
         enhancedPlayerBar: typeof src.enhancedPlayerBar === "boolean" ? src.enhancedPlayerBar : DEFAULT_SETTINGS.enhancedPlayerBar,
-        zenMode: typeof src.zenMode === "boolean" ? src.zenMode : DEFAULT_SETTINGS.zenMode,
         autoPauseSpicyLyrics:
             typeof src.autoPauseSpicyLyrics === "boolean" ? src.autoPauseSpicyLyrics : DEFAULT_SETTINGS.autoPauseSpicyLyrics,
-        showYearLine: typeof src.showYearLine === "boolean" ? src.showYearLine : DEFAULT_SETTINGS.showYearLine
+        showYearLine: typeof src.showYearLine === "boolean" ? src.showYearLine : DEFAULT_SETTINGS.showYearLine,
+        language: resolveLanguage(src.language),
+        filmGrain: typeof src.filmGrain === "boolean" ? src.filmGrain : DEFAULT_SETTINGS.filmGrain,
+        reactiveUiGlow: typeof src.reactiveUiGlow === "boolean" ? src.reactiveUiGlow : DEFAULT_SETTINGS.reactiveUiGlow,
+        progressBarStyle,
+        glassOpacity: roundTo(clampNumber(src.glassOpacity, 0.1, 0.42, DEFAULT_SETTINGS.glassOpacity), 2)
+    };
+}
+
+export function getPresetById(id) {
+    return PRESETS.find((p) => p.id === id) || null;
+}
+
+export function detectActivePreset(settings) {
+    const clean = sanitizeSettings(settings);
+    for (const preset of PRESETS) {
+        const match = Object.entries(preset.settings).every(([k, v]) => clean[k] === v);
+        if (match) return preset.id;
+    }
+    return null;
+}
+
+export function exportSettingsJson(settings) {
+    return JSON.stringify(
+        {
+            chromaGlass: "2.0",
+            settings: sanitizeSettings(settings)
+        },
+        null,
+        2
+    );
+}
+
+const KNOWN_KEYS = new Set(Object.keys(DEFAULT_SETTINGS));
+
+export function parseSettingsImport(rawText) {
+    if (typeof rawText !== "string" || rawText.trim().length === 0) {
+        return { ok: false, error: "Empty config" };
+    }
+    let parsed;
+    try {
+        parsed = JSON.parse(rawText);
+    } catch {
+        return { ok: false, error: "Invalid JSON syntax" };
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return { ok: false, error: "Config must be a JSON object" };
+    }
+    const payload =
+        parsed.settings && typeof parsed.settings === "object" && !Array.isArray(parsed.settings)
+            ? parsed.settings
+            : parsed;
+    const hasRecognized = Object.keys(payload).some((k) => KNOWN_KEYS.has(k));
+    if (!hasRecognized) {
+        return { ok: false, error: "No recognized ChromaGlass settings found" };
+    }
+    return {
+        ok: true,
+        settings: sanitizeSettings(payload)
     };
 }
 
 export function loadSettings(storage = globalThis.localStorage) {
     try {
         if (!storage || typeof storage.getItem !== "function") return { ...DEFAULT_SETTINGS };
-        const raw = storage.getItem(SETTINGS_STORAGE_KEY) || storage.getItem(LEGACY_STORAGE_KEY);
+        const raw = storage.getItem(SETTINGS_STORAGE_KEY);
         if (!raw) return { ...DEFAULT_SETTINGS };
         return sanitizeSettings(JSON.parse(raw));
     } catch {
@@ -94,8 +265,12 @@ export function applySettingsToDom(settings, root = globalThis.document?.documen
     if (dataset.sdNpvCanvas !== npvVal) dataset.sdNpvCanvas = npvVal;
     const playerVal = s.enhancedPlayerBar ? "1" : "0";
     if (dataset.sdPlayerEnhanced !== playerVal) dataset.sdPlayerEnhanced = playerVal;
-    const zenVal = s.zenMode ? "1" : "0";
-    if (dataset.sdZen !== zenVal) dataset.sdZen = zenVal;
+    if ("sdZen" in dataset) delete dataset.sdZen;
+    const grainVal = s.filmGrain ? "1" : "0";
+    if (dataset.sdGrain !== grainVal) dataset.sdGrain = grainVal;
+    const glowVal = s.reactiveUiGlow ? "1" : "0";
+    if (dataset.sdReactiveGlow !== glowVal) dataset.sdReactiveGlow = glowVal;
+    if (dataset.sdProgressStyle !== s.progressBarStyle) dataset.sdProgressStyle = s.progressBarStyle;
 
     const style = root.style;
     if (!style || typeof style.setProperty !== "function") return;
@@ -107,6 +282,8 @@ export function applySettingsToDom(settings, root = globalThis.document?.documen
     setVar("--sd-bg-saturation", String(s.saturation));
     setVar("--sd-bg-brightness", String(s.brightness));
     setVar("--sd-vignette-opacity", String(s.vignette));
+    setVar("--sd-glass-opacity", String(s.glassOpacity));
+    setVar("--sd-panel-bg", `rgba(10, 10, 16, ${s.glassOpacity})`);
 }
 
 export function createSettingsStore(storage = globalThis.localStorage) {

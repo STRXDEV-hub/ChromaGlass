@@ -1,10 +1,13 @@
 {
-    "name": "SpicyTheme",
-    "description": "Spicy Lyrics-inspired dynamic Kawarp blur theme & extension for Spicetify. Bundled offline WebGL warp, Music-Reactive motion, NPV Canvas glow, enhanced player bar, Zen mode, and in-Spotify settings.",
+    "name": "ChromaGlass",
+    "description": "Apple Spatial Liquid Glass & dynamic Kawarp WebGL blur theme for Spicetify. 3-tone album palettes, music-reactive motion, film grain, 5 presets, instant Before/After compare, and 5-language settings UI.",
+    "preview": "assets/branding/banner-en.jpg",
+    "readme": "README.md",
     "usercss": "user.css",
     "schemes": "color.ini",
+    "branch": "main",
     "include": [
-        "spicy-theme.js"
+        "https://raw.githubusercontent.com/STRXDEV-hub/ChromaGlass/main/chroma-glass.js"
     ],
     "authors": [
         {
@@ -16,7 +19,7 @@
         "dynamic",
         "blur",
         "kawarp",
-        "spicy-lyrics",
+        "liquid-glass",
         "dark",
         "music-reactive"
     ]

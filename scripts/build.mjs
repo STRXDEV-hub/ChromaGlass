@@ -7,21 +7,20 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
 
 const banner = `/*!
- * SpicyTheme v${pkg.version}
- * Spicy Lyrics-inspired dynamic Kawarp blur theme & extension for Spicetify
- * Rework of JulienMaille/spicetify-dynamic-theme styled after Spikerko/spicy-lyrics
+ * ChromaGlass v${pkg.version}
+ * Apple Spatial Liquid Glass & dynamic Kawarp WebGL blur theme & extension for Spicetify
  * Bundled offline with @kawarp/core — MIT License
  */`;
 
 const result = await build({
     entryPoints: [resolve(root, "src/index.js")],
-    outfile: resolve(root, "spicy-theme.js"),
+    outfile: resolve(root, "chroma-glass.js"),
     bundle: true,
     format: "iife",
     platform: "browser",
     target: ["chrome120"],
     minifySyntax: true,
-    minifyWhitespace: false,
+    minifyWhitespace: true,
     minifyIdentifiers: false,
     legalComments: "inline",
     banner: { js: banner },
@@ -33,4 +32,4 @@ const result = await build({
 });
 
 const outBytes = Object.values(result.metafile.outputs)[0]?.bytes ?? 0;
-console.log(`Built spicy-theme.js (${(outBytes / 1024).toFixed(1)} KB)`);
+console.log(`Built chroma-glass.js (${(outBytes / 1024).toFixed(1)} KB)`);

@@ -59,3 +59,31 @@ test("formatStatusText labels WebGL fallback before generic static mode", () => 
         "WebGL • 60 FPS • Smooth Warp"
     );
 });
+
+test("formatStatusText localizes compare pause and other languages", () => {
+    assert.equal(
+        formatStatusText({
+            bgMode: "dynamic",
+            suspended: true,
+            suspendReasons: ["compare"],
+            fpsCap: 30,
+            musicReactive: true,
+            trackAnalyzed: true
+        }),
+        "Paused • Comparing"
+    );
+    assert.equal(
+        formatStatusText(
+            {
+                bgMode: "static",
+                suspended: false,
+                suspendReasons: [],
+                fpsCap: 30,
+                musicReactive: true,
+                trackAnalyzed: false
+            },
+            "uk"
+        ),
+        "Static Blur активний"
+    );
+});
