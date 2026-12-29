@@ -1,7 +1,7 @@
 {
     "name": "ChromaGlass",
-    "description": "Apple Spatial Liquid Glass & dynamic Kawarp WebGL blur theme for Spicetify. 3-tone album palettes, music-reactive motion, film grain, 5 presets, instant Before/After compare, and 5-language settings UI.",
-    "preview": "assets/branding/banner-en.jpg",
+    "description": "Liquid Glass & real-time WebGL blur theme for Spicetify. 3-tone album palettes, music-reactive motion, 5 presets, instant Before/After compare, and 5-language settings UI.",
+    "preview": "assets/branding/marketplace-preview.jpg",
     "readme": "README.md",
     "usercss": "user.css",
     "schemes": "color.ini",
