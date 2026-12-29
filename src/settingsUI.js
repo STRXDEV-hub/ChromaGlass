@@ -35,14 +35,22 @@ const ICON_TAB_UI = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none"
 
 const ICON_TAB_PRESETS = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><path d="M8 1.8c.5 3.6 2.6 5.7 6.2 6.2-3.6.5-5.7 2.6-6.2 6.2-.5-3.6-2.6-5.7-6.2-6.2 3.6-.5 5.7-2.6 6.2-6.2Z"/></svg>`;
 
-const ICON_TAB_PERF = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><path d="M9.2 1.8 3.6 9.1h4.2l-1 5.1 5.6-7.3H8.2l1-5.1Z"/></svg>`;
+const ICON_TAB_BETA = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><path d="M6 2h4M6.5 2v4.1L3.3 12a1.4 1.4 0 0 0 1.2 2.1h7a1.4 1.4 0 0 0 1.2-2.1L9.5 6.1V2"/><path d="M4.8 10h6.4"/></svg>`;
+
+const ICON_ALERT = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><path d="M7.14 2.6a1 1 0 0 1 1.72 0l5.4 9.25A1 1 0 0 1 13.4 13.4H2.6a1 1 0 0 1-.86-1.55l5.4-9.25Z"/><path d="M8 6v3.2M8 11.4v.1"/></svg>`;
+
+const ICON_EXTERNAL = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><path d="M5 11 11 5M6 5h5v5"/></svg>`;
 
 const ICON_COPY = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 5.5v-1.7a1.3 1.3 0 0 0-1.3-1.3H3.8a1.3 1.3 0 0 0-1.3 1.3v5.4a1.3 1.3 0 0 0 1.3 1.3h1.7"/></svg>`;
 
 const ICON_IMPORT = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><path d="M8 2.5v7.5M5 7l3 3 3-3"/><path d="M2.5 11.5v1a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1"/></svg>`;
 
-const VERSION_LABEL = typeof __SD_VERSION__ !== "undefined" ? `v${__SD_VERSION__}` : "v2.2.0";
+const VERSION_LABEL = typeof __SD_VERSION__ !== "undefined" ? `v${__SD_VERSION__}` : "v2.3.0";
 const HOLD_DELAY_MS = 160;
+
+export function buildOverdriveGuideUrl(lang = "en") {
+    return `https://chromaglass.pages.dev/?lang=${resolveLanguage(lang)}#overdrive-gpu`;
+}
 
 export function buildWindowsGpuCommand(preference = "default") {
     const code = preference === "low-power" ? 1 : preference === "high-performance" ? 2 : 0;
@@ -155,6 +163,7 @@ async function copyTextSafe(text) {
 
 export function createSettingsUI({ store, getStatus, onCompareChange, getCompareActive }) {
     let backdropEl = null;
+    let statusPillEl = null;
     let statusTextEl = null;
     let gpuNameEl = null;
     let paneTitleEl = null;
@@ -331,16 +340,32 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
         return row;
     }
 
-    function buildToggleRow({ key, label, description }) {
+    function buildToggleRow({ key, label, description, badges = null, extraClass = "" }) {
         const row = document.createElement("label");
-        row.className = "sd-field sd-field-toggle";
+        row.className = extraClass ? `sd-field sd-field-toggle ${extraClass}` : "sd-field sd-field-toggle";
 
         const textWrap = document.createElement("div");
         textWrap.className = "sd-field-text";
-        const title = document.createElement("span");
-        title.className = "sd-field-label";
-        title.textContent = label;
-        textWrap.appendChild(title);
+        if (Array.isArray(badges) && badges.length > 0) {
+            const labelRow = document.createElement("span");
+            labelRow.className = "sd-label-row";
+            const title = document.createElement("span");
+            title.className = "sd-field-label";
+            title.textContent = label;
+            labelRow.appendChild(title);
+            for (const b of badges) {
+                const tag = document.createElement("span");
+                tag.className = `sd-tag ${b.className || ""}`.trim();
+                tag.textContent = b.text;
+                labelRow.appendChild(tag);
+            }
+            textWrap.appendChild(labelRow);
+        } else {
+            const title = document.createElement("span");
+            title.className = "sd-field-label";
+            title.textContent = label;
+            textWrap.appendChild(title);
+        }
 
         if (description) {
             const desc = document.createElement("span");
@@ -366,6 +391,121 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
             }
         });
         return row;
+    }
+
+    function buildOverdriveField() {
+        const card = document.createElement("div");
+        card.className = "sd-field sd-field-danger";
+
+        const toggleRow = document.createElement("label");
+        toggleRow.className = "sd-field-toggle sd-danger-toggle";
+
+        const textWrap = document.createElement("div");
+        textWrap.className = "sd-field-text";
+
+        const labelRow = document.createElement("span");
+        labelRow.className = "sd-label-row";
+        const title = document.createElement("span");
+        title.className = "sd-field-label";
+        title.textContent = tr("field.overdriveMode");
+
+        const betaTag = document.createElement("span");
+        betaTag.className = "sd-tag sd-tag-beta";
+        betaTag.textContent = tr("badge.beta");
+
+        const dangerTag = document.createElement("span");
+        dangerTag.className = "sd-tag sd-tag-danger";
+        dangerTag.textContent = tr("badge.danger");
+
+        labelRow.append(title, betaTag, dangerTag);
+        textWrap.appendChild(labelRow);
+
+        const desc = document.createElement("span");
+        desc.className = "sd-field-desc";
+        desc.textContent = tr("field.overdriveMode.desc");
+        textWrap.appendChild(desc);
+
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.className = "sd-switch-input";
+
+        const slider = document.createElement("span");
+        slider.className = "sd-switch sd-switch-danger";
+
+        toggleRow.append(textWrap, input, slider);
+
+        const warning = document.createElement("div");
+        warning.className = "sd-danger-note";
+        warning.innerHTML = `${ICON_ALERT}<span>${tr("overdrive.warning")}</span>`;
+
+        const confirmBar = document.createElement("div");
+        confirmBar.className = "sd-danger-confirm";
+        confirmBar.hidden = true;
+
+        const confirmText = document.createElement("span");
+        confirmText.className = "sd-danger-confirm-text";
+        confirmText.textContent = tr("overdrive.confirmText");
+
+        const confirmActions = document.createElement("div");
+        confirmActions.className = "sd-danger-confirm-actions";
+
+        const enableBtn = document.createElement("button");
+        enableBtn.type = "button";
+        enableBtn.className = "sd-danger-btn";
+        enableBtn.textContent = tr("overdrive.confirmEnable");
+
+        const cancelBtn = document.createElement("button");
+        cancelBtn.type = "button";
+        cancelBtn.className = "sd-chip-btn";
+        cancelBtn.textContent = tr("overdrive.confirmCancel");
+
+        confirmActions.append(cancelBtn, enableBtn);
+        confirmBar.append(confirmText, confirmActions);
+
+        const footer = document.createElement("div");
+        footer.className = "sd-danger-footer";
+
+        const guideLink = document.createElement("a");
+        guideLink.className = "sd-chip-btn sd-danger-link";
+        guideLink.href = buildOverdriveGuideUrl(lang());
+        guideLink.target = "_blank";
+        guideLink.rel = "noopener noreferrer";
+        guideLink.innerHTML = `<span>${tr("overdrive.guideLink")}</span>${ICON_EXTERNAL}`;
+        footer.appendChild(guideLink);
+
+        input.addEventListener("change", () => {
+            if (input.checked) {
+                const cur = store.get();
+                if (!cur.overdriveMode || cur.ecoMode) {
+                    input.checked = false;
+                    confirmBar.hidden = false;
+                    return;
+                }
+            }
+            confirmBar.hidden = true;
+            store.update({ overdriveMode: false });
+        });
+
+        enableBtn.addEventListener("click", () => {
+            confirmBar.hidden = true;
+            store.update({ overdriveMode: true });
+        });
+
+        cancelBtn.addEventListener("click", () => {
+            input.checked = false;
+            confirmBar.hidden = true;
+        });
+
+        card.append(toggleRow, warning, confirmBar, footer);
+        controls.set("overdriveMode", {
+            sync: (s) => {
+                const active = Boolean(s.overdriveMode && !s.ecoMode);
+                input.checked = active;
+                card.classList.toggle("is-armed", active);
+                if (active) confirmBar.hidden = true;
+            }
+        });
+        return card;
     }
 
     function buildSegmentedRow({ key, label, options, labelMap }) {
@@ -479,6 +619,8 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
             card.type = "button";
             card.className = "sd-preset-card";
             card.dataset.preset = preset.id;
+            if (preset.id === "eco") card.classList.add("is-beta-preset");
+            if (preset.id === "overdrive") card.classList.add("is-danger-preset");
 
             const top = document.createElement("div");
             top.className = "sd-preset-top";
@@ -492,11 +634,30 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
                 swatches.appendChild(dot);
             }
 
+            const badgesWrap = document.createElement("span");
+            badgesWrap.className = "sd-preset-tags";
+
+            if (preset.id === "eco") {
+                const betaPill = document.createElement("span");
+                betaPill.className = "sd-tag sd-tag-beta";
+                betaPill.textContent = tr("badge.beta");
+                badgesWrap.appendChild(betaPill);
+            } else if (preset.id === "overdrive") {
+                const betaPill = document.createElement("span");
+                betaPill.className = "sd-tag sd-tag-beta";
+                betaPill.textContent = tr("badge.beta");
+                const dangerPill = document.createElement("span");
+                dangerPill.className = "sd-tag sd-tag-danger";
+                dangerPill.textContent = tr("badge.danger");
+                badgesWrap.append(betaPill, dangerPill);
+            }
+
             const badge = document.createElement("span");
             badge.className = "sd-preset-badge";
             badge.textContent = tr("preset.active");
+            badgesWrap.appendChild(badge);
 
-            top.append(swatches, badge);
+            top.append(swatches, badgesWrap);
 
             const name = document.createElement("strong");
             name.className = "sd-preset-name";
@@ -507,7 +668,27 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
             desc.textContent = tr(`preset.${preset.id}.desc`);
 
             card.append(top, name, desc);
+            let armTimer = null;
             card.addEventListener("click", () => {
+                if (preset.id === "overdrive" && !store.get().overdriveMode) {
+                    if (!card.classList.contains("is-confirming")) {
+                        card.classList.add("is-confirming");
+                        badge.textContent = tr("overdrive.presetArm");
+                        if (armTimer) clearTimeout(armTimer);
+                        armTimer = setTimeout(() => {
+                            card.classList.remove("is-confirming");
+                            badge.textContent = tr("preset.active");
+                            armTimer = null;
+                        }, 4000);
+                        return;
+                    }
+                    if (armTimer) {
+                        clearTimeout(armTimer);
+                        armTimer = null;
+                    }
+                    card.classList.remove("is-confirming");
+                    badge.textContent = tr("preset.active");
+                }
                 store.update({ ...preset.settings });
             });
 
@@ -611,8 +792,8 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
             { id: "background", label: tr("tabs.background"), icon: ICON_TAB_BG },
             { id: "motion", label: tr("tabs.motion"), icon: ICON_TAB_MOTION },
             { id: "interface", label: tr("tabs.interface"), icon: ICON_TAB_UI },
-            { id: "performance", label: tr("tabs.performance"), icon: ICON_TAB_PERF },
-            { id: "presets", label: tr("tabs.presets"), icon: ICON_TAB_PRESETS }
+            { id: "presets", label: tr("tabs.presets"), icon: ICON_TAB_PRESETS },
+            { id: "beta", label: tr("tabs.beta"), icon: ICON_TAB_BETA, badge: tr("badge.beta") }
         ];
     }
 
@@ -675,6 +856,7 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
 
         const statusPill = document.createElement("span");
         statusPill.className = "sd-status-pill";
+        statusPillEl = statusPill;
         statusTextEl = document.createElement("span");
         statusTextEl.textContent = formatStatusText(getStatus(), lang());
         statusPill.appendChild(statusTextEl);
@@ -694,7 +876,8 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
             btn.className = "sd-sp-tab";
             btn.setAttribute("role", "tab");
             btn.setAttribute("aria-controls", `sd-pane-${tab.id}`);
-            btn.innerHTML = `<span class="sd-sp-tab-icon">${tab.icon}</span><span>${tab.label}</span>`;
+            const badgeHtml = tab.badge ? `<span class="sd-tab-badge">${tab.badge}</span>` : "";
+            btn.innerHTML = `<span class="sd-sp-tab-icon">${tab.icon}</span><span>${tab.label}</span>${badgeHtml}`;
             btn.addEventListener("click", (e) => {
                 e.preventDefault();
                 selectTab(tab.id);
@@ -931,11 +1114,15 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
             })
         );
 
-        const perfPane = document.createElement("section");
-        perfPane.id = "sd-pane-performance";
-        perfPane.className = "sd-sp-pane";
-        perfPane.setAttribute("role", "tabpanel");
-        perfPane.setAttribute("aria-labelledby", "sd-tab-performance");
+        const betaPane = document.createElement("section");
+        betaPane.id = "sd-pane-beta";
+        betaPane.className = "sd-sp-pane";
+        betaPane.setAttribute("role", "tabpanel");
+        betaPane.setAttribute("aria-labelledby", "sd-tab-beta");
+
+        const betaBanner = document.createElement("div");
+        betaBanner.className = "sd-beta-banner";
+        betaBanner.innerHTML = `<span class="sd-beta-banner-icon">${ICON_TAB_BETA}</span><div><strong>${tr("beta.bannerTitle")}</strong><span>${tr("beta.bannerDesc")}</span></div>`;
 
         const gpuCard = document.createElement("div");
         gpuCard.className = "sd-field sd-gpu-card";
@@ -981,19 +1168,26 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
             gpuActions.appendChild(winBtn);
         }
 
+        const gpuGuideBtn = document.createElement("a");
+        gpuGuideBtn.className = "sd-chip-btn sd-danger-link";
+        gpuGuideBtn.href = buildOverdriveGuideUrl(lang());
+        gpuGuideBtn.target = "_blank";
+        gpuGuideBtn.rel = "noopener noreferrer";
+        gpuGuideBtn.innerHTML = `<span>${tr("overdrive.guideLink")}</span>${ICON_EXTERNAL}`;
+        gpuActions.appendChild(gpuGuideBtn);
+
         gpuCard.append(gpuRow, gpuNote, gpuActions);
 
-        perfPane.append(
+        betaPane.append(
+            betaBanner,
             buildToggleRow({
                 key: "ecoMode",
                 label: tr("field.ecoMode"),
-                description: tr("field.ecoMode.desc")
+                description: tr("field.ecoMode.desc"),
+                extraClass: "sd-field-beta",
+                badges: [{ text: tr("badge.beta"), className: "sd-tag-beta" }]
             }),
-            buildToggleRow({
-                key: "overdriveMode",
-                label: tr("field.overdriveMode"),
-                description: tr("field.overdriveMode.desc")
-            }),
+            buildOverdriveField(),
             buildSegmentedRow({
                 key: "gpuPreference",
                 label: tr("field.gpuPreference"),
@@ -1014,9 +1208,9 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
         tabPanes.set("background", bgPane);
         tabPanes.set("motion", motionPane);
         tabPanes.set("interface", interfacePane);
-        tabPanes.set("performance", perfPane);
         tabPanes.set("presets", presetsPane);
-        body.append(bgPane, motionPane, interfacePane, perfPane, presetsPane);
+        tabPanes.set("beta", betaPane);
+        body.append(bgPane, motionPane, interfacePane, presetsPane, betaPane);
 
         mainPane.append(paneHeader, body);
         modal.append(sidebar, mainPane);
@@ -1110,6 +1304,10 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
 
     function updateStatus(status) {
         if (statusTextEl) statusTextEl.textContent = formatStatusText(status, lang());
+        if (statusPillEl) {
+            statusPillEl.classList.toggle("is-danger", Boolean(status?.overdriveMode && !status?.ecoMode));
+            statusPillEl.classList.toggle("is-beta", Boolean(status?.ecoMode));
+        }
         if (gpuNameEl) {
             if (status?.ecoMode || status?.bgMode !== "dynamic") {
                 gpuNameEl.textContent = tr("gpu.unloaded");

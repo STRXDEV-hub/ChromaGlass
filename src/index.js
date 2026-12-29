@@ -27,7 +27,7 @@ import { createBackgroundEngine } from "./background.js";
 import { createPlayerEnhancements, getCoverInfo, readDomNowPlayingCover } from "./playerEnhancements.js";
 import { createSettingsUI } from "./settingsUI.js";
 
-const VERSION = typeof __SD_VERSION__ !== "undefined" ? __SD_VERSION__ : "2.2.0";
+const VERSION = typeof __SD_VERSION__ !== "undefined" ? __SD_VERSION__ : "2.3.0";
 const COLOR_CACHE_MAX = 200;
 const PROBE_DELAYS_MS = [60, 180, 450, 900];
 const STALE_COVER_GUARD_MS = 650;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildWindowsGpuCommand, formatStatusText } from "../src/settingsUI.js";
+import { buildOverdriveGuideUrl, buildWindowsGpuCommand, formatStatusText } from "../src/settingsUI.js";
 
 test("formatStatusText labels WebGL fallback before generic static mode", () => {
     assert.equal(
@@ -137,4 +137,12 @@ test("formatStatusText handles Overdrive Mode and uncapped Max FPS", () => {
         }),
         "WebGL • 144 FPS • Smooth Warp"
     );
+});
+
+test("buildOverdriveGuideUrl points directly to localized #overdrive-gpu section", () => {
+    assert.equal(buildOverdriveGuideUrl("uk"), "https://chromaglass.pages.dev/?lang=uk#overdrive-gpu");
+    assert.equal(buildOverdriveGuideUrl("UA"), "https://chromaglass.pages.dev/?lang=uk#overdrive-gpu");
+    assert.equal(buildOverdriveGuideUrl("de"), "https://chromaglass.pages.dev/?lang=de#overdrive-gpu");
+    assert.equal(buildOverdriveGuideUrl("unknown"), "https://chromaglass.pages.dev/?lang=en#overdrive-gpu");
+    assert.equal(buildOverdriveGuideUrl(), "https://chromaglass.pages.dev/?lang=en#overdrive-gpu");
 });
