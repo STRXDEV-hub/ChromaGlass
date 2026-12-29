@@ -29,7 +29,9 @@
   <sub>Real-time Kawarp WebGL blur, 3-tone album palettes &amp; instant Before/After compare — <a href="https://chromaglass.pages.dev/"><strong>try the interactive demo at chromaglass.pages.dev</strong></a>.</sub>
 </p>
 
-An Apple Spatial / Liquid Glass theme and WebGL backdrop extension for Spicetify featuring 3-tone album palette extraction, music-reactive motion, instant Before/After preview, presets with import/export, and a 5-language settings panel.
+<p align="center">
+  An Apple Spatial / Liquid Glass theme and WebGL backdrop extension for Spicetify featuring 3-tone album palette extraction, music-reactive motion, instant Before/After preview, and presets with import/export.
+</p>
 
 ## Install
 
