@@ -123,7 +123,10 @@ export function getCoverInfo(overrideState = null) {
         coverUrl: extractCoverUrlFromItem(item),
         isLocal: Boolean(item?.isLocal) || String(item?.uri || "").startsWith("spotify:local"),
         isAd: item?.provider === "ad" || String(item?.uri || "").startsWith("spotify:ad"),
-        isEpisode: item?.type === "episode",
+        isEpisode:
+            item?.type === "episode" ||
+            item?.mediaType === "episode" ||
+            String(item?.uri || "").startsWith("spotify:episode:"),
         meta
     };
 }
@@ -301,8 +304,7 @@ export function createPlayerEnhancements({ getSettings }) {
     }
 
     function shouldShowYearLine() {
-        const s = getSettings();
-        return Boolean(s.showYearLine) && !s.ecoMode;
+        return Boolean(getSettings().showYearLine);
     }
 
     function mountYearLine(html, trackUri) {
@@ -379,10 +381,6 @@ export function createPlayerEnhancements({ getSettings }) {
 
     function updateForTrack(coverInfo, { pulse = true } = {}) {
         activeTrackUri = coverInfo.uri;
-        if (getSettings().ecoMode) {
-            removeYearLine();
-            return;
-        }
         if (pulse) triggerTrackSwapPulse();
 
         if (!shouldShowYearLine()) {
@@ -398,7 +396,7 @@ export function createPlayerEnhancements({ getSettings }) {
         }
 
         if (coverInfo.isEpisode) {
-            const publisher = escapeHtml(coverInfo.meta["show.publisher"] || "Podcast");
+            const publisher = escapeHtml(coverInfo.meta["show.publisher"] || coverInfo.meta.album_title || "Podcast");
             renderYearLine(`<span>${publisher}</span>`, coverInfo.uri);
             return;
         }

@@ -13,6 +13,7 @@ import {
     GPU_PREFERENCES,
     PRESETS,
     PROGRESS_STYLES,
+    SURFACE_STYLES,
     detectActivePreset,
     exportSettingsJson,
     parseSettingsImport
@@ -45,7 +46,7 @@ const ICON_COPY = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" s
 
 const ICON_IMPORT = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><path d="M8 2.5v7.5M5 7l3 3 3-3"/><path d="M2.5 11.5v1a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1"/></svg>`;
 
-const VERSION_LABEL = typeof __SD_VERSION__ !== "undefined" ? `v${__SD_VERSION__}` : "v2.3.1";
+const VERSION_LABEL = typeof __SD_VERSION__ !== "undefined" ? `v${__SD_VERSION__}` : "v2.3.2";
 const HOLD_DELAY_MS = 160;
 
 export function buildOverdriveGuideUrl(lang = "en") {
@@ -62,9 +63,6 @@ export function formatStatusText(status, lang = "en") {
     if (!status) return t(code, "status.init");
     if (status.suspended && status.suspendReasons?.includes("compare")) {
         return t(code, "status.pausedCompare");
-    }
-    if (status.ecoMode) {
-        return t(code, "status.eco");
     }
     if (status.suspended && status.suspendReasons?.includes("error")) {
         return t(code, "status.fallback");
@@ -476,7 +474,7 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
         input.addEventListener("change", () => {
             if (input.checked) {
                 const cur = store.get();
-                if (!cur.overdriveMode || cur.ecoMode) {
+                if (!cur.overdriveMode) {
                     input.checked = false;
                     confirmBar.hidden = false;
                     return;
@@ -499,7 +497,7 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
         card.append(toggleRow, warning, confirmBar, footer);
         controls.set("overdriveMode", {
             sync: (s) => {
-                const active = Boolean(s.overdriveMode && !s.ecoMode);
+                const active = Boolean(s.overdriveMode);
                 input.checked = active;
                 card.classList.toggle("is-armed", active);
                 if (active) confirmBar.hidden = true;
@@ -598,6 +596,59 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
         return row;
     }
 
+    function buildSurfaceSwatchRow() {
+        const row = document.createElement("div");
+        row.className = "sd-field sd-field-segmented";
+
+        const title = document.createElement("span");
+        title.className = "sd-field-label";
+        title.textContent = tr("field.surfaceStyle");
+
+        const group = document.createElement("div");
+        group.className = "sd-mode-grid sd-surface-grid";
+        group.setAttribute("role", "group");
+        group.setAttribute("aria-label", tr("field.surfaceStyle"));
+
+        const buttons = new Map();
+        for (const style of SURFACE_STYLES) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "sd-mode-btn";
+            btn.dataset.surface = style;
+
+            const swatch = document.createElement("span");
+            swatch.className = `sd-mode-swatch sw-surface-${style}`;
+            swatch.setAttribute("aria-hidden", "true");
+
+            const meta = document.createElement("span");
+            meta.className = "sd-mode-meta";
+            const name = document.createElement("strong");
+            name.textContent = tr(`surface.${style}`);
+            const sub = document.createElement("em");
+            sub.textContent = tr(`surface.${style}.desc`);
+            meta.append(name, sub);
+
+            btn.append(swatch, meta);
+            btn.addEventListener("click", () => {
+                store.update({ surfaceStyle: style });
+            });
+            group.appendChild(btn);
+            buttons.set(style, btn);
+        }
+
+        row.append(title, group);
+        controls.set("surfaceStyle", {
+            sync: (s) => {
+                for (const [style, btn] of buttons) {
+                    const active = s.surfaceStyle === style;
+                    btn.classList.toggle("is-active", active);
+                    btn.setAttribute("aria-pressed", active ? "true" : "false");
+                }
+            }
+        });
+        return row;
+    }
+
     function buildPresetsPane() {
         const pane = document.createElement("section");
         pane.className = "sd-sp-pane";
@@ -619,7 +670,6 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
             card.type = "button";
             card.className = "sd-preset-card";
             card.dataset.preset = preset.id;
-            if (preset.id === "eco") card.classList.add("is-beta-preset");
             if (preset.id === "overdrive") card.classList.add("is-danger-preset");
 
             const top = document.createElement("div");
@@ -637,12 +687,7 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
             const badgesWrap = document.createElement("span");
             badgesWrap.className = "sd-preset-tags";
 
-            if (preset.id === "eco") {
-                const betaPill = document.createElement("span");
-                betaPill.className = "sd-tag sd-tag-beta";
-                betaPill.textContent = tr("badge.beta");
-                badgesWrap.appendChild(betaPill);
-            } else if (preset.id === "overdrive") {
+            if (preset.id === "overdrive") {
                 const betaPill = document.createElement("span");
                 betaPill.className = "sd-tag sd-tag-beta";
                 betaPill.textContent = tr("badge.beta");
@@ -933,6 +978,8 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
         resetBtn.textContent = tr("action.reset");
         resetBtn.addEventListener("click", () => {
             store.update({ ...DEFAULT_SETTINGS, language: lang() });
+            const confirmBar = modal.querySelector(".sd-danger-confirm");
+            if (confirmBar) confirmBar.hidden = true;
             resetBtn.classList.remove("is-flashing");
             void resetBtn.offsetWidth;
             resetBtn.classList.add("is-flashing");
@@ -1075,6 +1122,7 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
         interfacePane.setAttribute("role", "tabpanel");
         interfacePane.setAttribute("aria-labelledby", "sd-tab-interface");
         interfacePane.append(
+            buildSurfaceSwatchRow(),
             buildSegmentedRow({
                 key: "progressBarStyle",
                 label: tr("field.progressBarStyle"),
@@ -1181,9 +1229,9 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
         betaPane.append(
             betaBanner,
             buildToggleRow({
-                key: "ecoMode",
-                label: tr("field.ecoMode"),
-                description: tr("field.ecoMode.desc"),
+                key: "artworkTint",
+                label: tr("field.artworkTint"),
+                description: tr("field.artworkTint.desc"),
                 extraClass: "sd-field-beta",
                 badges: [{ text: tr("badge.beta"), className: "sd-tag-beta" }]
             }),
@@ -1278,6 +1326,11 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
             const active = id === activePreset;
             card.classList.toggle("is-active", active);
             card.setAttribute("aria-pressed", active ? "true" : "false");
+            if (id === "overdrive" && settings.overdriveMode && card.classList.contains("is-confirming")) {
+                card.classList.remove("is-confirming");
+                const badge = card.querySelector(".sd-preset-badge");
+                if (badge) badge.textContent = tr("preset.active");
+            }
         }
         if (activePresetBadgeEl) {
             activePresetBadgeEl.textContent = activePreset
@@ -1305,11 +1358,10 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
     function updateStatus(status) {
         if (statusTextEl) statusTextEl.textContent = formatStatusText(status, lang());
         if (statusPillEl) {
-            statusPillEl.classList.toggle("is-danger", Boolean(status?.overdriveMode && !status?.ecoMode));
-            statusPillEl.classList.toggle("is-beta", Boolean(status?.ecoMode));
+            statusPillEl.classList.toggle("is-danger", Boolean(status?.overdriveMode));
         }
         if (gpuNameEl) {
-            if (status?.ecoMode || status?.bgMode !== "dynamic") {
+            if (status?.bgMode !== "dynamic") {
                 gpuNameEl.textContent = tr("gpu.unloaded");
             } else if (status?.gpuInfo?.label) {
                 gpuNameEl.textContent = status.gpuInfo.label;
@@ -1503,12 +1555,12 @@ export function createSettingsUI({ store, getStatus, onCompareChange, getCompare
                 return;
             }
         }
-        if (e.ctrlKey && e.shiftKey && (e.key === "D" || e.key === "d")) {
+        if (e.ctrlKey && e.shiftKey && (e.key === "D" || e.key === "d" || e.code === "KeyD")) {
             e.preventDefault();
             toggle();
             return;
         }
-        if (!isTyping && e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "B" || e.key === "b")) {
+        if (!isTyping && e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "B" || e.key === "b" || e.code === "KeyB")) {
             e.preventDefault();
             setCompare(!compareActive);
         }

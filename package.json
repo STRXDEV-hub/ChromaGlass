@@ -1,7 +1,7 @@
 {
   "name": "chroma-glass",
-  "version": "2.3.1",
-  "description": "Liquid Glass & dynamic Kawarp WebGL blur theme and extension for Spicetify with experimental Beta tab (Ultra Eco & Overdrive Mode 120/144Hz+) and GPU selection",
+  "version": "2.3.2",
+  "description": "Liquid Glass & dynamic Kawarp WebGL blur theme and extension for Spicetify with 5 surface styles, 9 presets, Beta Artwork Color Sync, Overdrive Mode (120/144Hz+), and GPU selection",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",

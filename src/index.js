@@ -6,6 +6,7 @@
 
 import {
     DEFAULT_ACCENT,
+    buildArtworkDuotoneTable,
     buildColorMatrixSvg,
     buildThemePalette,
     createThemeVarWriter,
@@ -22,12 +23,12 @@ import {
 import { resolveLanguage } from "./i18n.js";
 import { TrackMotion } from "./motion.js";
 import { getAudioAnalysis } from "./audioAnalysis.js";
-import { createEcoResourceSlayer, setupHiddenCanvasPauser, setupSpicyLyricsObserver } from "./compat.js";
+import { setupHiddenCanvasPauser, setupSpicyLyricsObserver } from "./compat.js";
 import { createBackgroundEngine } from "./background.js";
-import { createPlayerEnhancements, getCoverInfo, readDomNowPlayingCover } from "./playerEnhancements.js";
+import { createPlayerEnhancements, extractCoverUrlFromItem, getCoverInfo, readDomNowPlayingCover } from "./playerEnhancements.js";
 import { createSettingsUI } from "./settingsUI.js";
 
-const VERSION = typeof __SD_VERSION__ !== "undefined" ? __SD_VERSION__ : "2.3.1";
+const VERSION = typeof __SD_VERSION__ !== "undefined" ? __SD_VERSION__ : "2.3.2";
 const COLOR_CACHE_MAX = 200;
 const PROBE_DELAYS_MS = [60, 180, 450, 900];
 const STALE_COVER_GUARD_MS = 650;
@@ -56,6 +57,12 @@ function boot() {
     const colorCache = new Map();
 
     let appliedPaletteKey = "";
+    let appliedArtworkKey = "";
+    let currentArtworkTable = null;
+    let artworkSvgEl = null;
+    let artworkFuncR = null;
+    let artworkFuncG = null;
+    let artworkFuncB = null;
     let currentPrimaryHex = DEFAULT_ACCENT;
     let currentCanvasPalette = null;
     let activeTrackUri = "";
@@ -67,6 +74,7 @@ function boot() {
     let motionAttemptUri = "";
     let motionFailedUri = "";
     let motionRetryAt = 0;
+    let prevMusicReactive = store.get().musicReactive;
 
     let previousTrackCoverUrl = "";
     let previousTrackAlbumUri = "";
@@ -75,14 +83,10 @@ function boot() {
 
     let spicyLyricsVisible = false;
     let compareActive = false;
-    let prevEcoActive = Boolean(store.get().ecoMode);
-    let watcherTick = 0;
     let settingsUI = null;
     let yearLineObserver = null;
     let yearLineObserverTarget = null;
     let yearLineGuardTimer = null;
-
-    const ecoSlayer = createEcoResourceSlayer(document);
 
     applySettingsToDom(store.get(), document.documentElement);
     document.documentElement.dataset.sdCompare = "0";
@@ -162,38 +166,79 @@ function boot() {
         }
     }
 
-    function applyFlatEcoThemeVars() {
-        appliedPaletteKey = "eco-flat";
-        writer.setMany({
-            "--spice-button": "#1db954",
-            "--spice-rgb-button": "29,185,84",
-            "--spice-button-active": "#1ed760",
-            "--spice-rgb-button-active": "30,215,96",
-            "--spice-text": "#e8e8ec",
-            "--spice-rgb-text": "232,232,236",
-            "--spice-subtext": "#9e9ea8",
-            "--spice-rgb-subtext": "158,158,168",
-            "--spice-selected-row": "#1ed760",
-            "--spice-rgb-selected-row": "30,215,96",
-            "--sd-accent": "#1db954",
-            "--sd-accent-rgb": "29,185,84",
-            "--sd-accent-active": "#1ed760",
-            "--sd-accent-2": "#1ed760",
-            "--sd-accent-2-rgb": "30,215,96",
-            "--sd-accent-3": "#1db954",
-            "--sd-accent-3-rgb": "29,185,84",
-            "--colormatrix": "none"
-        });
-    }
-
     function cacheColor(uri, hex) {
-        if (!uri || !isValidHex(hex) || store.get().ecoMode) return;
+        if (!uri || !isValidHex(hex)) return;
         while (colorCache.size >= COLOR_CACHE_MAX) {
             const oldest = colorCache.keys().next().value;
             if (oldest === undefined) break;
             colorCache.delete(oldest);
         }
         colorCache.set(uri, hex);
+    }
+
+    function syncArtworkTintSvg(enabled, primaryHex, canvasPalette = null) {
+        if (!enabled) {
+            if (artworkSvgEl) {
+                artworkSvgEl.remove();
+                artworkSvgEl = null;
+                artworkFuncR = null;
+                artworkFuncG = null;
+                artworkFuncB = null;
+            }
+            const stray = document.getElementById("sd-art-filter-svg");
+            if (stray) stray.remove();
+            appliedArtworkKey = "";
+            currentArtworkTable = null;
+            return;
+        }
+        if (typeof document?.createElementNS !== "function" || !document.body) return;
+        const table = buildArtworkDuotoneTable(primaryHex, canvasPalette);
+        currentArtworkTable = table;
+        const key = `${table.mode}|${table.rTable}|${table.gTable}|${table.bTable}`;
+        if (key === appliedArtworkKey && artworkSvgEl?.isConnected) return;
+
+        if (!artworkSvgEl || !artworkSvgEl.isConnected) {
+            const existing = document.getElementById("sd-art-filter-svg");
+            if (existing) existing.remove();
+            const svgNS = "http://www.w3.org/2000/svg";
+            const svg = document.createElementNS(svgNS, "svg");
+            svg.setAttribute("id", "sd-art-filter-svg");
+            svg.setAttribute("aria-hidden", "true");
+            svg.setAttribute("width", "0");
+            svg.setAttribute("height", "0");
+            svg.style.cssText = "position:fixed;width:0;height:0;overflow:hidden;pointer-events:none";
+
+            const defs = document.createElementNS(svgNS, "defs");
+            const filter = document.createElementNS(svgNS, "filter");
+            filter.setAttribute("id", "sd-art-duotone");
+            filter.setAttribute("color-interpolation-filters", "sRGB");
+
+            const sat = document.createElementNS(svgNS, "feColorMatrix");
+            sat.setAttribute("type", "saturate");
+            sat.setAttribute("values", "0");
+
+            const transfer = document.createElementNS(svgNS, "feComponentTransfer");
+            const fR = document.createElementNS(svgNS, "feFuncR");
+            const fG = document.createElementNS(svgNS, "feFuncG");
+            const fB = document.createElementNS(svgNS, "feFuncB");
+            for (const fn of [fR, fG, fB]) fn.setAttribute("type", "table");
+
+            transfer.append(fR, fG, fB);
+            filter.append(sat, transfer);
+            defs.appendChild(filter);
+            svg.appendChild(defs);
+            document.body.appendChild(svg);
+
+            artworkSvgEl = svg;
+            artworkFuncR = fR;
+            artworkFuncG = fG;
+            artworkFuncB = fB;
+        }
+
+        artworkFuncR.setAttribute("tableValues", table.rTable);
+        artworkFuncG.setAttribute("tableValues", table.gTable);
+        artworkFuncB.setAttribute("tableValues", table.bTable);
+        appliedArtworkKey = key;
     }
 
     function applyAccentColor(rawHex, trackUri, canvasPalette = null) {
@@ -204,6 +249,7 @@ function boot() {
         const pal = buildThemePalette(safeHex, palSrc?.accent2 ?? null, palSrc?.accent3 ?? null);
         const palKey = `${pal.accent}|${pal.accent2}|${pal.accent3}`;
         currentPrimaryHex = safeHex;
+        syncArtworkTintSvg(store.get().artworkTint, safeHex, palSrc);
         if (appliedPaletteKey === palKey) return;
         appliedPaletteKey = palKey;
 
@@ -304,14 +350,14 @@ function boot() {
 
     async function loadMotionForTrack(uri) {
         const s = store.get();
-        if (s.ecoMode || !s.musicReactive || !uri || !uri.startsWith("spotify:track:")) {
+        if (!s.musicReactive || !uri || !uri.startsWith("spotify:track:")) {
             background.setTrackMotion(null);
             return false;
         }
         const data = await getAudioAnalysis(uri);
         if (uri !== activeTrackUri) return Boolean(data);
         const cur = store.get();
-        if (cur.ecoMode || !cur.musicReactive) {
+        if (!cur.musicReactive) {
             background.setTrackMotion(null);
             return false;
         }
@@ -363,14 +409,6 @@ function boot() {
 
     function syncPlaybackState(overrideState = null) {
         const sNow = store.get();
-        if (sNow.ecoMode) {
-            const ecoInfo = getCoverInfo(overrideState);
-            if (ecoInfo.uri) activeTrackUri = ecoInfo.uri;
-            if (ecoInfo.albumUri) activeAlbumUri = ecoInfo.albumUri;
-            clearProbeTimers();
-            background.setTrackMotion(null);
-            return;
-        }
         const info = getCoverInfo(overrideState);
         if (!info.uri && !info.coverUrl) return;
 
@@ -404,7 +442,7 @@ function boot() {
         let coverUrl = info.coverUrl;
         const yearLineKey = `${info.uri}::${info.albumUri}::${info.albumTitle}::${info.isAd}::${info.isEpisode}`;
         const wantsMotion =
-            !sNow.ecoMode && sNow.musicReactive && Boolean(info.uri) && info.uri.startsWith("spotify:track:");
+            sNow.musicReactive && Boolean(info.uri) && info.uri.startsWith("spotify:track:");
 
         // Fast-path exit when nothing about track, cover, year line, or accent changed.
         if (
@@ -447,6 +485,7 @@ function boot() {
             previousTrackAlbumUri = "";
             const hasCachedColor = Boolean(info.uri && colorCache.has(info.uri));
             background.setCoverUrl(coverUrl, { needsFallbackColor: !hasCachedColor });
+            prefetchUpcomingForOverdrive();
         } else if (previousTrackCoverUrl && coverUrl && coverUrl !== previousTrackCoverUrl) {
             previousTrackCoverUrl = "";
             previousTrackAlbumUri = "";
@@ -487,115 +526,93 @@ function boot() {
         background.setSuspended("spicy-lyrics", shouldPause);
     }
 
-    function enterEcoMode() {
-        clearProbeTimers();
-        colorCache.clear();
-        currentCanvasPalette = null;
-        if (yearLineObserver) {
-            yearLineObserver.disconnect();
-            yearLineObserver = null;
-            yearLineObserverTarget = null;
+    function prefetchUpcomingForOverdrive() {
+        const s = store.get();
+        if (!s.overdriveMode) return;
+        try {
+            const nextTracks = globalThis.Spicetify?.Queue?.nextTracks;
+            if (!Array.isArray(nextTracks) || nextTracks.length === 0) return;
+            const slice = nextTracks.slice(0, 2);
+            slice.forEach((entry, idx) => {
+                const item = entry?.contextTrack ?? entry;
+                const url = extractCoverUrlFromItem(item);
+                if (url) background.prefetchCover?.(url);
+                if (idx === 0 && s.musicReactive) {
+                    const uri = item?.uri;
+                    if (typeof uri === "string" && uri.startsWith("spotify:track:")) {
+                        getAudioAnalysis(uri).catch(() => {});
+                    }
+                }
+            });
+        } catch {
+            /* ignore */
         }
-        if (yearLineGuardTimer) {
-            clearTimeout(yearLineGuardTimer);
-            yearLineGuardTimer = null;
-        }
-        enhancements.clearCaches?.();
-        background.setTrackMotion(null);
-        applyFlatEcoThemeVars();
-        ecoSlayer.setEnabled(true);
     }
 
     store.subscribe((next) => {
-        const nowEco = Boolean(next.ecoMode);
         applySettingsToDom(next, document.documentElement);
+        syncArtworkTintSvg(next.artworkTint, currentPrimaryHex, currentCanvasPalette);
         background.applySettings(next);
         settingsUI.syncControls(next);
         syncSpicyLyricsSuspend();
-
-        if (nowEco) {
-            enterEcoMode();
-            prevEcoActive = true;
-            return;
-        }
-
-        if (prevEcoActive && !nowEco) {
-            ecoSlayer.setEnabled(false);
-            appliedPaletteKey = "";
-            appliedCoverUrl = "";
-            appliedYearLineKey = "";
-            accentResolvedForUri = "";
-            coverAccentAppliedForUri = "";
-            prevEcoActive = false;
-            enhancements.syncVisibility();
-            syncPlaybackState(null);
-            return;
-        }
-
-        prevEcoActive = false;
         enhancements.syncVisibility();
         if (next.musicReactive && activeTrackUri) {
-            requestMotionForTrack(activeTrackUri);
+            if (!prevMusicReactive || motionAttemptUri !== activeTrackUri) {
+                requestMotionForTrack(activeTrackUri);
+            }
         } else if (!next.musicReactive) {
             background.setTrackMotion(null);
+        }
+        prevMusicReactive = next.musicReactive;
+        if (next.overdriveMode) {
+            prefetchUpcomingForOverdrive();
         }
     });
 
     background.init();
-    if (prevEcoActive) {
-        enterEcoMode();
-    } else {
-        applyAccentColor(DEFAULT_ACCENT, "");
-    }
+    applyAccentColor(DEFAULT_ACCENT, "");
     settingsUI.init();
 
     document.addEventListener("visibilitychange", () => {
         background.setSuspended("hidden", Boolean(document.hidden));
-        if (!document.hidden && !store.get().ecoMode) syncPlaybackState(null);
+        if (!document.hidden) syncPlaybackState(null);
     });
     background.setSuspended("hidden", Boolean(document.hidden));
 
-    setupSpicyLyricsObserver(
-        (active) => {
-            spicyLyricsVisible = active;
-            syncSpicyLyricsSuspend();
-        },
-        { isPaused: () => Boolean(store.get().ecoMode) }
-    );
+    setupSpicyLyricsObserver((active) => {
+        spicyLyricsVisible = active;
+        syncSpicyLyricsSuspend();
+    });
 
     setupHiddenCanvasPauser();
 
-    globalThis.Spicetify.Player.addEventListener("songchange", (e) => syncPlaybackState(e?.data));
+    globalThis.Spicetify.Player.addEventListener("songchange", (e) => {
+        background.invalidatePlaybackSnapshot?.();
+        syncPlaybackState(e?.data);
+        prefetchUpcomingForOverdrive();
+    });
     globalThis.Spicetify.Player.addEventListener("onplaypause", () => {
+        background.invalidatePlaybackSnapshot?.();
         settingsUI.updateStatus(background.getStatus());
-        if (!store.get().ecoMode) syncPlaybackState(null);
+        syncPlaybackState(null);
     });
 
     try {
         const playerApi = globalThis.Spicetify?.Platform?.PlayerAPI ?? globalThis.Spicetify?.Player?.origin;
-        playerApi?._events?.addListener?.("update", (e) => {
-            if (!store.get().ecoMode) syncPlaybackState(e?.data);
-        });
+        playerApi?._events?.addListener?.("update", (e) => syncPlaybackState(e?.data));
     } catch {
         /* ignore */
     }
 
     setInterval(() => {
         if (document.hidden) return;
-        watcherTick++;
-        if (store.get().ecoMode) {
-            if (watcherTick % 4 === 0) settingsUI?.ensureMounted?.();
-            return;
-        }
         settingsUI?.ensureMounted?.();
         syncPlaybackState(null);
         ensureYearLineGuard();
     }, WATCHER_INTERVAL_MS);
 
-    if (!prevEcoActive) {
-        syncPlaybackState(null);
-        ensureYearLineGuard();
-    }
+    syncPlaybackState(null);
+    ensureYearLineGuard();
 
     globalThis.ChromaGlass = {
         version: VERSION,
@@ -605,7 +622,8 @@ function boot() {
         setSettings: (patch) => store.update(patch),
         resetSettings: () => store.reset(),
         setCompare: (next) => setCompareMode(next),
-        setEcoMode: (next) => store.update({ ecoMode: Boolean(next) }),
+        setSurfaceStyle: (style) => store.update({ surfaceStyle: style }),
+        setArtworkTint: (next) => store.update({ artworkTint: Boolean(next) }),
         setOverdriveMode: (next) => store.update({ overdriveMode: Boolean(next) }),
         setGpuPreference: (pref) => store.update({ gpuPreference: pref }),
         applyPreset: (id) => {
@@ -625,7 +643,10 @@ function boot() {
             ...background.getStatus(),
             compareActive,
             activeTrackUri,
-            appliedCoverUrl
+            appliedCoverUrl,
+            artworkPalette: currentArtworkTable
+                ? { mode: currentArtworkTable.mode, stops: currentArtworkTable.stopsHex }
+                : null
         }),
         resync: () => syncPlaybackState(null)
     };

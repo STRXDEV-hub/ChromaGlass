@@ -8,10 +8,6 @@ test("resolveBgMode falls back to static only when WebGL failed and mode is dyna
     assert.equal(resolveBgMode("static", true), "static");
     assert.equal(resolveBgMode("color", true), "color");
     assert.equal(resolveBgMode("off", true), "off");
-    assert.equal(resolveBgMode("dynamic", false, true), "off");
-    assert.equal(resolveBgMode("static", false, true), "off");
-    assert.equal(resolveBgMode("color", false, true), "off");
-    assert.equal(resolveBgMode("off", false, true), "off");
 });
 
 test("formatGpuName simplifies ANGLE renderer strings cleanly", () => {

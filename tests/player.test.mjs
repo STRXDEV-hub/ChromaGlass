@@ -102,6 +102,28 @@ test("getCoverInfo falls back to albumUri when item.uri is empty", () => {
     assert.equal(info.coverUrl, "https://i.scdn.co/image/cover");
 });
 
+test("getCoverInfo detects podcast episodes and local tracks reliably", () => {
+    const ep = getCoverInfo({
+        item: {
+            uri: "spotify:episode:abc123",
+            metadata: { "show.publisher": "Science Show" },
+            show: { images: [{ label: "large", url: "spotify:image:epcover" }] }
+        }
+    });
+    assert.equal(ep.isEpisode, true);
+    assert.equal(ep.isLocal, false);
+    assert.equal(ep.coverUrl, "https://i.scdn.co/image/epcover");
+
+    const local = getCoverInfo({
+        item: {
+            uri: "spotify:local:Artist:Album:Track:123"
+        }
+    });
+    assert.equal(local.isLocal, true);
+    assert.equal(local.isEpisode, false);
+    assert.equal(local.coverUrl, "");
+});
+
 test("year line mounts after the artist overlay and remounts after React wipes the widget", () => {
     class FakeElement {
         constructor(tag, doc) {

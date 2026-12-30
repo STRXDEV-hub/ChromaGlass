@@ -2,9 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
     adjustAccentForDarkBg,
+    buildArtworkDuotoneTable,
     buildColorMatrixSvg,
     buildThemePalette,
     extractAlbumPaletteFromCanvas,
+    extractArtworkColorRamp,
     extractDominantColorFromCanvas,
     getLuminance,
     hexToRgb,
@@ -174,4 +176,153 @@ test("extractAlbumPaletteFromCanvas favors dominant album hue over tiny neon spe
     assert.ok(r - g < 20 && r - b < 20, `expected neutral average, got ${bwPal.accent}`);
     assert.equal(bwPal.accent2, null);
     assert.equal(bwPal.accent3, null);
+    assert.equal(bwPal.isMonochrome, true);
+    assert.ok(bwPal.avgLuma >= 0 && bwPal.avgLuma <= 1);
+});
+
+function makeSolidRampImage(specs) {
+    const N = 1000;
+    const data = new Uint8ClampedArray(N * 4);
+    let idx = 0;
+    for (const [hex, pct] of specs) {
+        const [r, g, b] = hexToRgb(hex);
+        const count = Math.round(N * pct);
+        for (let i = 0; i < count && idx < N; i++, idx++) {
+            data[idx * 4] = r;
+            data[idx * 4 + 1] = g;
+            data[idx * 4 + 2] = b;
+            data[idx * 4 + 3] = 255;
+        }
+    }
+    return { data };
+}
+
+test("extractArtworkColorRamp extracts exact cover stops and ignores tiny stickers", () => {
+    // 1. Red + Black + 2% white Parental Advisory sticker -> NO white/pink highlight
+    const redBlack = extractArtworkColorRamp(
+        makeSolidRampImage([
+            ["#060506", 0.68],
+            ["#dc141c", 0.3],
+            ["#ffffff", 0.02]
+        ])
+    );
+    assert.equal(redBlack.mode, "palette");
+    assert.equal(redBlack.stops.length, 2);
+    assert.equal(rgbToHex(redBlack.stops[0]), "#060506");
+    assert.equal(rgbToHex(redBlack.stops[1]), "#dc141c");
+
+    // 2. Green + White -> deep green shadow + exact cover green + pure white highlight
+    const greenWhite = extractArtworkColorRamp(
+        makeSolidRampImage([
+            ["#16a34a", 0.55],
+            ["#f5faf6", 0.45]
+        ])
+    );
+    assert.equal(greenWhite.mode, "palette");
+    assert.equal(greenWhite.stops.length, 3);
+    assert.ok(getLuminance(rgbToHex(greenWhite.stops[0])) < 0.25);
+    assert.equal(rgbToHex(greenWhite.stops[1]), "#16a34a");
+    assert.equal(rgbToHex(greenWhite.stops[2]), "#f5faf6");
+
+    // 3. Brat Lime + Black -> dark green-black + exact #8ace00 lime green
+    const brat = extractArtworkColorRamp(
+        makeSolidRampImage([
+            ["#8ace00", 0.88],
+            ["#141a04", 0.12]
+        ])
+    );
+    assert.equal(brat.mode, "palette");
+    assert.equal(brat.stops.length, 2);
+    assert.equal(rgbToHex(brat.stops[0]), "#141a04");
+    assert.equal(rgbToHex(brat.stops[1]), "#8ace00");
+
+    // 4. Pure B&W + 2% red sticker -> mono grayscale stops
+    const bw = extractArtworkColorRamp(
+        makeSolidRampImage([
+            ["#0c0c0c", 0.5],
+            ["#7e7e7e", 0.25],
+            ["#f0f0f0", 0.23],
+            ["#ff0000", 0.02]
+        ])
+    );
+    assert.equal(bw.mode, "mono");
+    assert.equal(bw.stops.length, 3);
+    for (const [r, g, b] of bw.stops) {
+        assert.ok(Math.abs(r - g) < 1 && Math.abs(g - b) < 1);
+    }
+
+    // 5. Multi-color Blue + Gold + Navy -> preserves all 3 distinct hues in luminance order
+    const blueGold = extractArtworkColorRamp(
+        makeSolidRampImage([
+            ["#08122b", 0.35],
+            ["#1d4ed8", 0.35],
+            ["#f5c518", 0.3]
+        ])
+    );
+    assert.equal(blueGold.mode, "palette");
+    assert.equal(blueGold.stops.length, 3);
+    assert.equal(rgbToHex(blueGold.stops[0]), "#08122b");
+    assert.equal(rgbToHex(blueGold.stops[1]), "#1d4ed8");
+    assert.equal(rgbToHex(blueGold.stops[2]), "#f5c518");
+});
+
+test("buildArtworkDuotoneTable returns 9-stop real-palette and non-pastel fallback SVG LUTs", () => {
+    const redBlackImg = makeSolidRampImage([
+        ["#060506", 0.68],
+        ["#dc141c", 0.3],
+        ["#ffffff", 0.02]
+    ]);
+    const redPal = extractAlbumPaletteFromCanvas(redBlackImg);
+    assert.ok(redPal.artworkRamp);
+    const fromRamp = buildArtworkDuotoneTable(redPal.accent, redPal);
+    assert.equal(fromRamp.mode, "palette");
+    assert.deepEqual(fromRamp.stopsHex, ["#060506", "#dc141c"]);
+    assert.equal(fromRamp.shadowHex, "#060506");
+    assert.equal(fromRamp.highlightHex, "#dc141c");
+
+    const mono = buildArtworkDuotoneTable("#555555", { isMonochrome: true, avgLuma: 0.35 });
+    assert.equal(mono.mode, "mono");
+    assert.equal(mono.shadowHex, "#08080a");
+    assert.equal(mono.highlightHex, "#f5f5f7");
+
+    const monoFromLowSat = buildArtworkDuotoneTable("#808080", null);
+    assert.equal(monoFromLowSat.mode, "mono");
+
+    // Fallback dark red must stay vivid red — never bleached pastel pink!
+    const darkRed = buildArtworkDuotoneTable("#e01b24", { isMonochrome: false, avgLuma: 0.22 });
+    assert.equal(darkRed.mode, "dark-duotone");
+    assert.ok(getLuminance(darkRed.shadowHex) < 0.12);
+    assert.ok(getLuminance(darkRed.highlightHex) < 0.55, `expected vivid non-pastel red, got ${darkRed.highlightHex}`);
+    const [hr, hg, hb] = hexToRgb(darkRed.highlightHex);
+    assert.ok(hr > hg * 3 && hr > hb * 3, `expected pure red peak, got ${darkRed.highlightHex}`);
+
+    const lightGreen = buildArtworkDuotoneTable("#1db954", { isMonochrome: false, avgLuma: 0.68 });
+    assert.equal(lightGreen.mode, "light-duotone");
+    assert.ok(getLuminance(lightGreen.highlightHex) > 0.88);
+    const [lr, lg, lb] = hexToRgb(lightGreen.midtoneHex);
+    assert.ok(lg > lr && lg > lb, `expected green midtone, got ${lightGreen.midtoneHex}`);
+
+    // Vivid color -> white anti-pastel curve keeps mid-high LUT values vivid green, not washed pastel
+    const wlrStops = {
+        mode: "palette",
+        stops: [
+            [6, 6, 6],
+            [217, 20, 27],
+            [242, 242, 242]
+        ]
+    };
+    const wlrLut = buildArtworkDuotoneTable("#d9141b", { artworkRamp: wlrStops });
+    const gVals = wlrLut.gTable.split(" ").map(Number);
+    const rVals = wlrLut.rTable.split(" ").map(Number);
+    assert.ok(rVals[5] > 0.7 && gVals[5] < 0.25, `expected pure red at index 5 (t=0.625), got r=${rVals[5]} g=${gVals[5]}`);
+
+    for (const t of [fromRamp, mono, darkRed, lightGreen, wlrLut]) {
+        for (const table of [t.rTable, t.gTable, t.bTable]) {
+            const vals = table.split(" ").map(Number);
+            assert.equal(vals.length, 9);
+            for (const v of vals) {
+                assert.ok(Number.isFinite(v) && v >= 0 && v <= 1);
+            }
+        }
+    }
 });

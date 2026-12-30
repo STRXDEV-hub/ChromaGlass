@@ -22,23 +22,24 @@ import { MotionClock } from "./motion.js";
 import { SuspendController } from "./compat.js";
 
 const COVER_CACHE_MAX = 24;
-const ECO_COVER_CACHE_MAX = 4;
+const OVERDRIVE_COVER_CACHE_MAX = 96;
+const DECODE_SIZE = 128;
+const OVERDRIVE_DECODE_SIZE = 128;
 const MAX_BACKING_PIXELS = 360000;
-const OVERDRIVE_BACKING_PIXELS = 2073600;
+const OVERDRIVE_BACKING_PIXELS = 921600;
 const MIN_BACKING_W = 280;
 const MIN_BACKING_H = 160;
 const TRANSITION_MS = 850;
-const OVERDRIVE_TRANSITION_MS = 550;
+const OVERDRIVE_TRANSITION_MS = 480;
 const PAUSED_FPS = 12;
 const PULSE_INTERVAL_MS = 50;
-const OVERDRIVE_PULSE_INTERVAL_MS = 16;
+const OVERDRIVE_PULSE_INTERVAL_MS = 8;
 const PULSE_MIN_DELTA = 0.025;
+const OVERDRIVE_PULSE_MIN_DELTA = 0.008;
+const PLAYBACK_SNAP_POLL_MS = 100;
 const FPS_SAMPLE_WINDOW_MS = 600;
 
-export function resolveBgMode(settingsMode, kawarpFailed, ecoMode = false) {
-    if (ecoMode) {
-        return "off";
-    }
+export function resolveBgMode(settingsMode, kawarpFailed) {
     // A failed WebGL init on Dynamic mode falls back to the Static Blur layer.
     return kawarpFailed && settingsMode === "dynamic" ? "static" : settingsMode;
 }
@@ -152,7 +153,9 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
     let activeStaticSlide = null;
     let pendingDecodeUrl = null;
     let resizeTimer = null;
+    let resizeListening = false;
 
+    const playbackSnap = { playing: false, positionMs: 0, capturedAtMs: 0, valid: false };
     let decodeCanvas = null;
     let decodeCtx = null;
 
@@ -162,20 +165,37 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
         emitStatus();
     });
 
-    function getDecodeContext(size = 128) {
-        if (activeSettings.ecoMode) {
-            const temp = document.createElement("canvas");
-            temp.width = size;
-            temp.height = size;
-            return { canvas: temp, ctx: temp.getContext("2d", { willReadFrequently: true }), ephemeral: true };
+    function invalidatePlaybackSnapshot() {
+        playbackSnap.valid = false;
+    }
+
+    function getInterpolatedPlayback(nowMs) {
+        if (!playbackSnap.valid || nowMs - playbackSnap.capturedAtMs >= PLAYBACK_SNAP_POLL_MS) {
+            const snap = readPlaybackSnapshot();
+            playbackSnap.playing = snap.playing;
+            playbackSnap.positionMs = snap.positionMs;
+            playbackSnap.capturedAtMs = nowMs;
+            playbackSnap.valid = true;
+            return snap;
         }
+        const elapsed = playbackSnap.playing ? Math.max(0, nowMs - playbackSnap.capturedAtMs) : 0;
+        return {
+            playing: playbackSnap.playing,
+            positionMs: playbackSnap.positionMs + elapsed
+        };
+    }
+
+    function getDecodeContext(size = 128) {
         if (!decodeCanvas) {
             decodeCanvas = document.createElement("canvas");
-            decodeCanvas.width = 128;
-            decodeCanvas.height = 128;
+            decodeCanvas.width = size;
+            decodeCanvas.height = size;
             decodeCtx = decodeCanvas.getContext("2d", { willReadFrequently: true });
+        } else if (decodeCanvas.width !== size || decodeCanvas.height !== size) {
+            decodeCanvas.width = size;
+            decodeCanvas.height = size;
         }
-        return { canvas: decodeCanvas, ctx: decodeCtx, ephemeral: false };
+        return { canvas: decodeCanvas, ctx: decodeCtx };
     }
 
     function releaseDecodeCanvas() {
@@ -197,7 +217,8 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
     }
 
     function writePulse(value, force = false) {
-        if (!force && Math.abs(value - lastPulseVal) < PULSE_MIN_DELTA) return;
+        const minDelta = isOverdrive() ? OVERDRIVE_PULSE_MIN_DELTA : PULSE_MIN_DELTA;
+        if (!force && Math.abs(value - lastPulseVal) < minDelta) return;
         lastPulseVal = value;
         ensurePulseTargets();
         const str = value <= 0.001 ? "0" : value.toFixed(3);
@@ -254,7 +275,10 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
         else doc.documentElement.appendChild(rootEl);
 
         fitCanvas();
-        window.addEventListener("resize", onResize, { passive: true });
+        if (!resizeListening) {
+            window.addEventListener("resize", onResize, { passive: true });
+            resizeListening = true;
+        }
         return rootEl;
     }
 
@@ -267,7 +291,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
     }
 
     function isOverdrive() {
-        return Boolean(activeSettings.overdriveMode) && !activeSettings.ecoMode;
+        return Boolean(activeSettings.overdriveMode);
     }
 
     function getTransitionMs() {
@@ -276,7 +300,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
 
     function getEffectiveGpuPreference(s = activeSettings) {
         const pref = s.gpuPreference || "default";
-        if (!s.ecoMode && s.overdriveMode && pref === "default") {
+        if (s.overdriveMode && pref === "default") {
             return "high-performance";
         }
         return pref;
@@ -285,19 +309,14 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
     function encodeDataUrlFromImageData(imageData) {
         if (!imageData || !imageData.width || !imageData.height) return null;
         try {
-            const { canvas: dc, ctx: cx, ephemeral } = getDecodeContext(imageData.width);
+            const { canvas: dc, ctx: cx } = getDecodeContext(imageData.width);
             if (!dc || !cx) return null;
             if (dc.width !== imageData.width || dc.height !== imageData.height) {
                 dc.width = imageData.width;
                 dc.height = imageData.height;
             }
             cx.putImageData(imageData, 0, 0);
-            const url = dc.toDataURL("image/jpeg", 0.84);
-            if (ephemeral) {
-                dc.width = 1;
-                dc.height = 1;
-            }
-            return url;
+            return dc.toDataURL("image/jpeg", 0.84);
         } catch {
             return null;
         }
@@ -332,7 +351,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
     }
 
     function getEffectiveMode() {
-        return resolveBgMode(activeSettings.bgMode, kawarpFailed, Boolean(activeSettings.ecoMode));
+        return resolveBgMode(activeSettings.bgMode, kawarpFailed);
     }
 
     function syncBgModeDataset() {
@@ -404,21 +423,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
         }
     }
 
-    function trimEcoResources() {
-        destroyKawarp({ loseContext: true });
-        releaseDecodeCanvas();
-        if (staticLayerEl) {
-            staticLayerEl.replaceChildren();
-            activeStaticSlide = null;
-        }
-        currentImageData = null;
-        currentDataUrl = null;
-        coverCache.clear();
-        pendingDecodeUrl = null;
-    }
-
     function ensureKawarp() {
-        if (activeSettings.ecoMode) return null;
         if (kawarp) return kawarp;
         if (kawarpFailed) return null;
         ensureDom();
@@ -449,12 +454,13 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
         };
 
         try {
+            const overdrive = isOverdrive();
             kawarp = new Kawarp(canvasEl, {
-                warpIntensity: 1.0,
+                warpIntensity: overdrive ? 1.24 : 1.0,
                 blurPasses: s.blurPasses,
                 animationSpeed: 0.1,
                 transitionDuration: 0,
-                saturation: 1.5,
+                saturation: overdrive ? 1.65 : 1.5,
                 dithering: 0.008,
                 tintColor: [0, 0, 0],
                 tintIntensity: computeTintIntensity(currentAccentHex),
@@ -490,7 +496,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
         const s = activeSettings;
         const dt = lastMotionMs > 0 ? (nowMs - lastMotionMs) / 1000 : 0.016;
         lastMotionMs = nowMs;
-        const { playing, positionMs } = readPlaybackSnapshot();
+        const { playing, positionMs } = getInterpolatedPlayback(nowMs);
         lastPlaying = playing;
 
         if (s.musicReactive) {
@@ -609,7 +615,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
     }
 
     function syncLoop() {
-        const wantDynamic = !activeSettings.ecoMode && activeSettings.bgMode === "dynamic" && !kawarpFailed;
+        const wantDynamic = activeSettings.bgMode === "dynamic" && !kawarpFailed;
         suspend.set("mode-off", !wantDynamic);
         if (suspend.isSuspended()) {
             stopLoop();
@@ -650,11 +656,6 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
     }
 
     function applyCoverEntry({ dataUrl, imageData }, sourceUrl = currentCoverUrl) {
-        if (activeSettings.ecoMode) {
-            currentDataUrl = null;
-            currentImageData = null;
-            return;
-        }
         currentDataUrl = dataUrl;
         currentImageData = imageData || null;
         const s = activeSettings;
@@ -731,30 +732,14 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
         }
     }
 
-    function setCoverUrl(httpUrl, { needsFallbackColor = false } = {}) {
-        if (!httpUrl || !/^https?:/i.test(httpUrl)) return;
-        currentCoverUrl = httpUrl;
-        if (activeSettings.ecoMode) {
-            // Ultra Eco: zero image downloads, zero canvas decodes, zero palette extraction.
-            return;
-        }
-        ensureDom();
-        pendingDecodeUrl = httpUrl;
-
-        const cached = coverCache.get(httpUrl);
-        if (cached && (activeSettings.ecoMode || cached.dataUrl || cached.imageData)) {
-            applyCoverEntry(cached, httpUrl);
-            notifyPalette(cached, httpUrl, needsFallbackColor);
-            return;
-        }
-
+    function decodeAndCacheCover(httpUrl, { isPrefetch = false, needsFallbackColor = false } = {}) {
         const img = new Image();
         img.crossOrigin = "anonymous";
         img.onload = () => {
             try {
-                const isEco = Boolean(activeSettings.ecoMode);
-                const size = isEco ? 32 : 128;
-                const { canvas: dc, ctx: cx, ephemeral } = getDecodeContext(size);
+                const overdrive = isOverdrive();
+                const size = overdrive ? OVERDRIVE_DECODE_SIZE : DECODE_SIZE;
+                const { canvas: dc, ctx: cx } = getDecodeContext(size);
                 if (!cx || !dc) return;
                 const iw = img.naturalWidth || size;
                 const ih = img.naturalHeight || size;
@@ -764,7 +749,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
                 cx.clearRect(0, 0, size, size);
                 cx.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
 
-                const needDataUrl = !isEco && getEffectiveMode() === "static";
+                const needDataUrl = !isPrefetch && getEffectiveMode() === "static";
                 const dataUrl = needDataUrl ? dc.toDataURL("image/jpeg", 0.84) : null;
                 let imageData = null;
                 let palette = null;
@@ -773,17 +758,13 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
                     const sampled = cx.getImageData(0, 0, size, size);
                     palette = extractAlbumPaletteFromCanvas(sampled);
                     fallbackHex = palette?.accent ?? extractDominantColorFromCanvas(sampled);
-                    if (!isEco) imageData = sampled;
+                    imageData = sampled;
                 } catch {
                     /* ignore */
                 }
-                if (ephemeral) {
-                    dc.width = 1;
-                    dc.height = 1;
-                }
 
                 const entry = { dataUrl, imageData, fallbackHex, palette };
-                const maxEntries = isEco ? ECO_COVER_CACHE_MAX : COVER_CACHE_MAX;
+                const maxEntries = overdrive ? OVERDRIVE_COVER_CACHE_MAX : COVER_CACHE_MAX;
                 while (coverCache.size >= maxEntries) {
                     const oldest = coverCache.keys().next().value;
                     if (oldest === undefined) break;
@@ -791,7 +772,7 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
                 }
                 coverCache.set(httpUrl, entry);
 
-                if (pendingDecodeUrl !== httpUrl) return;
+                if (isPrefetch || pendingDecodeUrl !== httpUrl) return;
                 applyCoverEntry(entry, httpUrl);
                 notifyPalette(entry, httpUrl, needsFallbackColor);
             } catch {
@@ -802,6 +783,28 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
             /* keep previous frame — never flash black */
         };
         img.src = httpUrl;
+    }
+
+    function prefetchCover(httpUrl) {
+        if (!httpUrl || !/^https?:/i.test(httpUrl)) return;
+        if (coverCache.has(httpUrl)) return;
+        decodeAndCacheCover(httpUrl, { isPrefetch: true, needsFallbackColor: false });
+    }
+
+    function setCoverUrl(httpUrl, { needsFallbackColor = false } = {}) {
+        if (!httpUrl || !/^https?:/i.test(httpUrl)) return;
+        currentCoverUrl = httpUrl;
+        ensureDom();
+        pendingDecodeUrl = httpUrl;
+
+        const cached = coverCache.get(httpUrl);
+        if (cached && (cached.dataUrl || cached.imageData)) {
+            applyCoverEntry(cached, httpUrl);
+            notifyPalette(cached, httpUrl, needsFallbackColor);
+            return;
+        }
+
+        decodeAndCacheCover(httpUrl, { isPrefetch: false, needsFallbackColor });
     }
 
     function setAccent(hex) {
@@ -825,24 +828,13 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
     }
 
     function applySettings(settings) {
-        const prevEco = Boolean(activeSettings.ecoMode);
         const prevOverdrive = isOverdrive();
         const prevEffectiveGpu = activeGpuPreference;
         activeSettings = settings || getSettings();
-        const nextEco = Boolean(activeSettings.ecoMode);
         const nextOverdrive = isOverdrive();
         const nextEffectiveGpu = getEffectiveGpuPreference(activeSettings);
+
         ensureDom();
-
-        if (nextEco) {
-            trimEcoResources();
-            resetPulseVars();
-            syncBgModeDataset();
-            syncLoop();
-            emitStatus();
-            return;
-        }
-
         const gpuChanged = nextEffectiveGpu !== prevEffectiveGpu;
         if (gpuChanged) {
             kawarpFailed = false;
@@ -851,19 +843,18 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
             gpuInfo = { ...gpuInfo, preference: nextEffectiveGpu };
         }
 
-        if (prevEco && !nextEco && currentCoverUrl && !currentDataUrl && !currentImageData) {
-            // Reload full cover pixels when leaving Eco Mode.
-            setCoverUrl(currentCoverUrl, { needsFallbackColor: false });
-        }
-
         if (nextOverdrive !== prevOverdrive) {
             fitCanvas();
         }
 
         if (kawarp) {
             try {
+                const targetWarp = nextOverdrive ? 1.24 : 1.0;
+                const targetSat = nextOverdrive ? 1.65 : 1.5;
                 if (kawarp.blurPasses !== activeSettings.blurPasses) kawarp.blurPasses = activeSettings.blurPasses;
-                if (kawarp.saturation !== 1.5) kawarp.saturation = 1.5;
+                if (kawarp.warpIntensity !== targetWarp) kawarp.warpIntensity = targetWarp;
+                if (kawarp.saturation !== targetSat) kawarp.saturation = targetSat;
+                if (kawarp.dithering !== 0.008) kawarp.dithering = 0.008;
                 kawarp.transitionDuration = getTransitionMs();
                 kawarp.tintIntensity = computeTintIntensity(currentAccentHex);
             } catch {
@@ -890,7 +881,6 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
         const s = activeSettings;
         return {
             bgMode: getEffectiveMode(),
-            ecoMode: Boolean(s.ecoMode),
             overdriveMode: isOverdrive(),
             measuredFps,
             gpuPreference: s.gpuPreference || "default",
@@ -902,6 +892,8 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
             trackAnalyzed: currentTrackMotion !== null,
             musicReactive: s.musicReactive,
             kawarpFailed,
+            highPrecisionOutput: Boolean(kawarp?.highPrecisionOutput),
+            coverCacheSize: coverCache.size,
             hasCover: Boolean(currentImageData || currentDataUrl),
             coverUrl: currentCoverUrl
         };
@@ -933,7 +925,10 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
         destroyKawarp({ loseContext: true });
         releaseDecodeCanvas();
         resetPulseVars();
-        window.removeEventListener("resize", onResize);
+        if (resizeListening) {
+            window.removeEventListener("resize", onResize);
+            resizeListening = false;
+        }
         if (resizeTimer) clearTimeout(resizeTimer);
         if (rootEl && rootEl.parentNode) rootEl.remove();
     }
@@ -946,6 +941,8 @@ export function createBackgroundEngine({ getSettings, onFallbackColor, onCoverPa
             emitStatus();
         },
         setCoverUrl,
+        prefetchCover,
+        invalidatePlaybackSnapshot,
         setAccent,
         setTrackMotion,
         setSuspended,

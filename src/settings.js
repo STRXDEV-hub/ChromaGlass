@@ -7,12 +7,14 @@ import { DEFAULT_LANGUAGE, resolveLanguage } from "./i18n.js";
 export const SETTINGS_STORAGE_KEY = "chroma-glass:settings:v2";
 
 export const BG_MODES = Object.freeze(["dynamic", "static", "color", "off"]);
+export const SURFACE_STYLES = Object.freeze(["glass", "dimmed", "matte", "borderless", "amoled"]);
 export const FPS_CAPS = Object.freeze([15, 30, 60, 120, 144, 0]);
 export const PROGRESS_STYLES = Object.freeze(["accent", "white"]);
 export const GPU_PREFERENCES = Object.freeze(["default", "low-power", "high-performance"]);
 
 export const DEFAULT_SETTINGS = Object.freeze({
     bgMode: "dynamic",
+    surfaceStyle: "glass",
     fpsCap: 30,
     blurPasses: 4,
     saturation: 1.65,
@@ -29,7 +31,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     reactiveUiGlow: true,
     progressBarStyle: "accent",
     glassOpacity: 0.22,
-    ecoMode: false,
+    artworkTint: false,
     overdriveMode: false,
     gpuPreference: "default"
 });
@@ -40,6 +42,7 @@ export const PRESETS = Object.freeze([
         swatches: Object.freeze(["#FFD166", "#FF7A45", "#F13D72"]),
         settings: Object.freeze({
             bgMode: "dynamic",
+            surfaceStyle: "glass",
             fpsCap: 30,
             blurPasses: 4,
             saturation: 1.65,
@@ -53,7 +56,6 @@ export const PRESETS = Object.freeze([
             enhancedPlayerBar: true,
             progressBarStyle: "accent",
             glassOpacity: 0.22,
-            ecoMode: false,
             overdriveMode: false
         })
     }),
@@ -62,6 +64,7 @@ export const PRESETS = Object.freeze([
         swatches: Object.freeze(["#D98A4E", "#7A2E3A", "#1B1224"]),
         settings: Object.freeze({
             bgMode: "dynamic",
+            surfaceStyle: "glass",
             fpsCap: 30,
             blurPasses: 10,
             saturation: 1.45,
@@ -75,7 +78,6 @@ export const PRESETS = Object.freeze([
             enhancedPlayerBar: true,
             progressBarStyle: "accent",
             glassOpacity: 0.28,
-            ecoMode: false,
             overdriveMode: false
         })
     }),
@@ -84,6 +86,7 @@ export const PRESETS = Object.freeze([
         swatches: Object.freeze(["#63E2C6", "#FF6B4A", "#BC93FF"]),
         settings: Object.freeze({
             bgMode: "dynamic",
+            surfaceStyle: "glass",
             fpsCap: 60,
             blurPasses: 6,
             saturation: 2.05,
@@ -97,7 +100,6 @@ export const PRESETS = Object.freeze([
             enhancedPlayerBar: true,
             progressBarStyle: "accent",
             glassOpacity: 0.16,
-            ecoMode: false,
             overdriveMode: false
         })
     }),
@@ -106,6 +108,7 @@ export const PRESETS = Object.freeze([
         swatches: Object.freeze(["#E5E7EB", "#94A3B8", "#334155"]),
         settings: Object.freeze({
             bgMode: "static",
+            surfaceStyle: "glass",
             fpsCap: 30,
             blurPasses: 9,
             saturation: 1.2,
@@ -119,7 +122,6 @@ export const PRESETS = Object.freeze([
             enhancedPlayerBar: true,
             progressBarStyle: "white",
             glassOpacity: 0.24,
-            ecoMode: false,
             overdriveMode: false
         })
     }),
@@ -128,6 +130,7 @@ export const PRESETS = Object.freeze([
         swatches: Object.freeze(["#8FA2FF", "#3B4B8C", "#0D1021"]),
         settings: Object.freeze({
             bgMode: "color",
+            surfaceStyle: "glass",
             fpsCap: 15,
             blurPasses: 8,
             saturation: 1.35,
@@ -141,30 +144,72 @@ export const PRESETS = Object.freeze([
             enhancedPlayerBar: true,
             progressBarStyle: "white",
             glassOpacity: 0.32,
-            ecoMode: false,
             overdriveMode: false
         })
     }),
     Object.freeze({
-        id: "eco",
-        swatches: Object.freeze(["#63E2C6", "#22C55E", "#0F172A"]),
+        id: "noir",
+        swatches: Object.freeze(["#2B2D42", "#8D99AE", "#EF233C"]),
         settings: Object.freeze({
-            bgMode: "off",
-            fpsCap: 15,
-            blurPasses: 4,
-            saturation: 1.0,
-            brightness: 0.3,
-            vignette: 0,
-            musicReactive: false,
-            motionIntensity: 0.5,
-            reactiveUiGlow: false,
+            bgMode: "dynamic",
+            surfaceStyle: "dimmed",
+            fpsCap: 30,
+            blurPasses: 8,
+            saturation: 1.45,
+            brightness: 0.27,
+            vignette: 0.55,
+            musicReactive: true,
+            motionIntensity: 1.15,
+            reactiveUiGlow: true,
+            filmGrain: true,
+            npvCanvasStyle: true,
+            enhancedPlayerBar: true,
+            progressBarStyle: "accent",
+            glassOpacity: 0.28,
+            overdriveMode: false
+        })
+    }),
+    Object.freeze({
+        id: "air",
+        swatches: Object.freeze(["#A8DADC", "#457B9D", "#1D3557"]),
+        settings: Object.freeze({
+            bgMode: "dynamic",
+            surfaceStyle: "borderless",
+            fpsCap: 30,
+            blurPasses: 7,
+            saturation: 1.55,
+            brightness: 0.29,
+            vignette: 0.45,
+            musicReactive: true,
+            motionIntensity: 1.25,
+            reactiveUiGlow: true,
+            filmGrain: true,
+            npvCanvasStyle: true,
+            enhancedPlayerBar: true,
+            progressBarStyle: "accent",
+            glassOpacity: 0.18,
+            overdriveMode: false
+        })
+    }),
+    Object.freeze({
+        id: "obsidian",
+        swatches: Object.freeze(["#10B981", "#1E293B", "#050508"]),
+        settings: Object.freeze({
+            bgMode: "dynamic",
+            surfaceStyle: "amoled",
+            fpsCap: 30,
+            blurPasses: 6,
+            saturation: 1.5,
+            brightness: 0.25,
+            vignette: 0.65,
+            musicReactive: true,
+            motionIntensity: 1.1,
+            reactiveUiGlow: true,
             filmGrain: false,
-            npvCanvasStyle: false,
-            enhancedPlayerBar: false,
-            showYearLine: false,
-            progressBarStyle: "white",
-            glassOpacity: 0.42,
-            ecoMode: true,
+            npvCanvasStyle: true,
+            enhancedPlayerBar: true,
+            progressBarStyle: "accent",
+            glassOpacity: 0.34,
             overdriveMode: false
         })
     }),
@@ -173,6 +218,7 @@ export const PRESETS = Object.freeze([
         swatches: Object.freeze(["#FF3D7F", "#FF7A45", "#FFD166"]),
         settings: Object.freeze({
             bgMode: "dynamic",
+            surfaceStyle: "glass",
             fpsCap: 0,
             blurPasses: 8,
             saturation: 1.85,
@@ -186,7 +232,6 @@ export const PRESETS = Object.freeze([
             enhancedPlayerBar: true,
             progressBarStyle: "accent",
             glassOpacity: 0.18,
-            ecoMode: false,
             overdriveMode: true
         })
     })
@@ -208,6 +253,9 @@ function roundTo(value, decimals) {
 export function sanitizeSettings(raw) {
     const src = raw && typeof raw === "object" ? raw : {};
     const bgMode = BG_MODES.includes(src.bgMode) ? src.bgMode : DEFAULT_SETTINGS.bgMode;
+    const surfaceStyle = SURFACE_STYLES.includes(src.surfaceStyle)
+        ? src.surfaceStyle
+        : DEFAULT_SETTINGS.surfaceStyle;
     const rawFps = src.fpsCap === null || src.fpsCap === undefined || (typeof src.fpsCap === "string" && src.fpsCap.trim() === "")
         ? NaN
         : Number(src.fpsCap);
@@ -218,15 +266,18 @@ export function sanitizeSettings(raw) {
     const gpuPreference = GPU_PREFERENCES.includes(src.gpuPreference)
         ? src.gpuPreference
         : DEFAULT_SETTINGS.gpuPreference;
-    const ecoMode = typeof src.ecoMode === "boolean" ? src.ecoMode : DEFAULT_SETTINGS.ecoMode;
-    const overdriveMode = ecoMode
-        ? false
-        : typeof src.overdriveMode === "boolean"
-          ? src.overdriveMode
-          : DEFAULT_SETTINGS.overdriveMode;
+    const overdriveMode =
+        typeof src.overdriveMode === "boolean"
+            ? src.overdriveMode
+            : DEFAULT_SETTINGS.overdriveMode;
+    const artworkTint =
+        typeof src.artworkTint === "boolean"
+            ? src.artworkTint
+            : DEFAULT_SETTINGS.artworkTint;
 
     return {
         bgMode,
+        surfaceStyle,
         fpsCap,
         blurPasses: Math.round(clampNumber(src.blurPasses, 4, 12, DEFAULT_SETTINGS.blurPasses)),
         saturation: roundTo(clampNumber(src.saturation, 0.8, 2.4, DEFAULT_SETTINGS.saturation), 2),
@@ -244,7 +295,7 @@ export function sanitizeSettings(raw) {
         reactiveUiGlow: typeof src.reactiveUiGlow === "boolean" ? src.reactiveUiGlow : DEFAULT_SETTINGS.reactiveUiGlow,
         progressBarStyle,
         glassOpacity: roundTo(clampNumber(src.glassOpacity, 0.1, 0.42, DEFAULT_SETTINGS.glassOpacity), 2),
-        ecoMode,
+        artworkTint,
         overdriveMode,
         gpuPreference
     };
@@ -331,20 +382,21 @@ export function applySettingsToDom(settings, root = globalThis.document?.documen
     const s = sanitizeSettings(settings);
     const dataset = root.dataset || {};
 
-    const effectiveBg = s.ecoMode ? "off" : s.bgMode;
-    if (dataset.sdBgMode !== effectiveBg) dataset.sdBgMode = effectiveBg;
-    const ecoVal = s.ecoMode ? "1" : "0";
-    if (dataset.sdEco !== ecoVal) dataset.sdEco = ecoVal;
-    const overdriveVal = !s.ecoMode && s.overdriveMode ? "1" : "0";
+    if (dataset.sdBgMode !== s.bgMode) dataset.sdBgMode = s.bgMode;
+    if (dataset.sdSurface !== s.surfaceStyle) dataset.sdSurface = s.surfaceStyle;
+    if ("sdEco" in dataset) delete dataset.sdEco;
+    const artworkTintVal = s.artworkTint ? "1" : "0";
+    if (dataset.sdArtworkTint !== artworkTintVal) dataset.sdArtworkTint = artworkTintVal;
+    const overdriveVal = s.overdriveMode ? "1" : "0";
     if (dataset.sdOverdrive !== overdriveVal) dataset.sdOverdrive = overdriveVal;
-    const npvVal = !s.ecoMode && s.npvCanvasStyle ? "1" : "0";
+    const npvVal = s.npvCanvasStyle ? "1" : "0";
     if (dataset.sdNpvCanvas !== npvVal) dataset.sdNpvCanvas = npvVal;
-    const playerVal = !s.ecoMode && s.enhancedPlayerBar ? "1" : "0";
+    const playerVal = s.enhancedPlayerBar ? "1" : "0";
     if (dataset.sdPlayerEnhanced !== playerVal) dataset.sdPlayerEnhanced = playerVal;
     if ("sdZen" in dataset) delete dataset.sdZen;
-    const grainVal = !s.ecoMode && s.filmGrain ? "1" : "0";
+    const grainVal = s.filmGrain ? "1" : "0";
     if (dataset.sdGrain !== grainVal) dataset.sdGrain = grainVal;
-    const glowVal = !s.ecoMode && s.reactiveUiGlow ? "1" : "0";
+    const glowVal = s.reactiveUiGlow ? "1" : "0";
     if (dataset.sdReactiveGlow !== glowVal) dataset.sdReactiveGlow = glowVal;
     if (dataset.sdProgressStyle !== s.progressBarStyle) dataset.sdProgressStyle = s.progressBarStyle;
 
@@ -372,11 +424,6 @@ export function createSettingsStore(storage = globalThis.localStorage) {
         },
         update(patch) {
             const incoming = patch && typeof patch === "object" ? { ...patch } : {};
-            if (incoming.overdriveMode === true && incoming.ecoMode !== true) {
-                incoming.ecoMode = false;
-            } else if (incoming.ecoMode === true && incoming.overdriveMode !== true) {
-                incoming.overdriveMode = false;
-            }
             const next = sanitizeSettings({ ...current, ...incoming });
             const changed = Object.keys(DEFAULT_SETTINGS).some((k) => next[k] !== current[k]);
             if (!changed) return { ...current };

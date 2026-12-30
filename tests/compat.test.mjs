@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SuspendController, createEcoResourceSlayer, isSpicyLyricsActive } from "../src/compat.js";
+import { SuspendController, isSpicyLyricsActive } from "../src/compat.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -127,74 +127,6 @@ test("isSpicyLyricsActive detects full Spicy Lyrics page and ignores CardMode/Ti
     assert.equal(isSpicyLyricsActive(makeDoc({ "#SpicyLyricsPage": { hidden: false, style: { display: "none" } } })), false);
     assert.equal(isSpicyLyricsActive(makeDoc({ ".SpicyLyrics_Fullscreen": {} })), true);
     assert.equal(isSpicyLyricsActive(makeDoc({ _bodyClasses: ["SpicyLyrics_Fullscreen"] })), true);
-});
-
-test("createEcoResourceSlayer pauses decorative videos, blocks play, lazy-loads images, and restores cleanly", async () => {
-    let pauseCalls = 0;
-    let origPlayCalls = 0;
-    const fakeVideo = {
-        tagName: "VIDEO",
-        paused: false,
-        preload: "auto",
-        isConnected: true,
-        matches: (sel) => sel.includes("aside video"),
-        pause() {
-            this.paused = true;
-            pauseCalls++;
-        },
-        play() {
-            return fakeProto.play.call(this);
-        }
-    };
-    const fakeAudio = {
-        tagName: "AUDIO",
-        paused: false,
-        matches: () => false,
-        pause() {
-            this.paused = true;
-        }
-    };
-    const fakeImg = { loading: "eager", decoding: "sync" };
-    const fakeProto = {
-        play() {
-            origPlayCalls++;
-            this.paused = false;
-            return Promise.resolve();
-        }
-    };
-    const fakeDoc = {
-        hidden: false,
-        querySelectorAll: (sel) => {
-            if (sel.includes("video")) return [fakeVideo];
-            if (sel.includes("img")) return [fakeImg];
-            return [];
-        }
-    };
-
-    const slayer = createEcoResourceSlayer(fakeDoc, { mediaProto: fakeProto });
-    slayer.setEnabled(true);
-    assert.equal(slayer.isEnabled(), true);
-    assert.equal(fakeVideo.paused, true);
-    assert.equal(fakeVideo.preload, "none");
-    assert.equal(fakeImg.loading, "lazy");
-    assert.equal(fakeImg.decoding, "async");
-    assert.equal(pauseCalls, 1);
-
-    // Decorative video play() is blocked while Eco Mode is enabled
-    await fakeProto.play.call(fakeVideo);
-    assert.equal(origPlayCalls, 0);
-    assert.equal(fakeVideo.paused, true);
-
-    // Non-decorative audio/media play() is NEVER blocked
-    await fakeProto.play.call(fakeAudio);
-    assert.equal(origPlayCalls, 1);
-
-    // Disabling restores prototype & preload cleanly
-    slayer.setEnabled(false);
-    assert.equal(slayer.isEnabled(), false);
-    assert.equal(fakeVideo.preload, "auto");
-    await fakeProto.play.call(fakeVideo);
-    assert.equal(origPlayCalls, 2);
 });
 
 test("built chroma-glass.js bundle exists, parses cleanly, and has zero CDN imports", () => {

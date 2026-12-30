@@ -1,6 +1,6 @@
 {
     "name": "ChromaGlass",
-    "description": "Liquid Glass & real-time WebGL blur theme for Spicetify. 3-tone album palettes, music-reactive motion, 7 presets, Overdrive & Ultra Eco modes, instant Before/After compare, and 5-language settings UI.",
+    "description": "Liquid Glass & real-time WebGL blur theme for Spicetify. 5 card & surface styles, 3-tone album palettes, music-reactive motion, 9 presets, Beta Artwork Color Sync & Overdrive Mode, instant Before/After compare, and 5-language settings UI.",
     "preview": "assets/branding/marketplace-preview.jpg",
     "readme": "README.md",
     "usercss": "user.css",

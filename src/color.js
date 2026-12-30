@@ -251,6 +251,7 @@ export function extractAlbumPaletteFromCanvas(imageData) {
     let fallbackR = 0;
     let fallbackG = 0;
     let fallbackB = 0;
+    let sumLuma = 0;
     let fallbackCount = 0;
     let coloredCount = 0;
 
@@ -268,6 +269,7 @@ export function extractAlbumPaletteFromCanvas(imageData) {
         fallbackR += r;
         fallbackG += g;
         fallbackB += b;
+        sumLuma += (0.299 * r + 0.587 * g + 0.114 * b) / 255;
         fallbackCount++;
 
         const [h, s, l] = rgbToHsl([r, g, b]);
@@ -284,11 +286,19 @@ export function extractAlbumPaletteFromCanvas(imageData) {
         sumB[bucket] += b * weight;
     }
 
+    const avgLuma = fallbackCount > 0 ? +(sumLuma / fallbackCount).toFixed(3) : 0.35;
+    const isMonochrome = fallbackCount > 0 && coloredCount < fallbackCount * 0.08;
+
+    const artworkRamp = extractArtworkColorRamp(imageData);
+
     if (fallbackCount > 0 && coloredCount < fallbackCount * 0.05) {
         return {
             accent: rgbToHex([fallbackR / fallbackCount, fallbackG / fallbackCount, fallbackB / fallbackCount]),
             accent2: null,
-            accent3: null
+            accent3: null,
+            isMonochrome: true,
+            avgLuma,
+            artworkRamp
         };
     }
 
@@ -309,7 +319,10 @@ export function extractAlbumPaletteFromCanvas(imageData) {
             return {
                 accent: rgbToHex([fallbackR / fallbackCount, fallbackG / fallbackCount, fallbackB / fallbackCount]),
                 accent2: null,
-                accent3: null
+                accent3: null,
+                isMonochrome: true,
+                avgLuma,
+                artworkRamp
             };
         }
         return null;
@@ -339,7 +352,340 @@ export function extractAlbumPaletteFromCanvas(imageData) {
     return {
         accent: bucketToHex(b1),
         accent2: b2 >= 0 ? bucketToHex(b2) : null,
-        accent3: b3 >= 0 ? bucketToHex(b3) : null
+        accent3: b3 >= 0 ? bucketToHex(b3) : null,
+        isMonochrome,
+        avgLuma,
+        artworkRamp
+    };
+}
+
+function rgbLuma([r, g, b]) {
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
+
+function perceptualDistSq(a, b) {
+    const dr = a[0] - b[0];
+    const dg = a[1] - b[1];
+    const db = a[2] - b[2];
+    return dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11 + (dr * dr + dg * dg + db * db) * 0.25;
+}
+
+function smoothstep(x) {
+    const t = Math.min(1, Math.max(0, x));
+    return t * t * (3 - 2 * t);
+}
+
+/**
+ * Extracts the exact dominant color ramp directly from the cover image pixels
+ * using an 8×8×8 3D RGB histogram + weighted farthest-point K-means (K<=7).
+ * Filters out tiny noise/stickers (e.g. 1–2% white Parental Advisory logos)
+ * so dark/red covers keep their exact vivid shades without pastel washout.
+ */
+export function extractArtworkColorRamp(imageData) {
+    const data = imageData?.data;
+    if (!data || data.length < 4) return null;
+
+    const cells = new Map();
+    let total = 0;
+    let colored = 0;
+    const totalPixels = Math.floor(data.length / 4);
+    const stride = totalPixels > 2048 ? Math.max(1, Math.floor(totalPixels / 1600)) : 1;
+
+    for (let p = 0; p < totalPixels; p += stride) {
+        const o = p * 4;
+        if (data[o + 3] < 180) continue;
+        const r = data[o];
+        const g = data[o + 1];
+        const b = data[o + 2];
+
+        const [, s, l] = rgbToHsl([r, g, b]);
+        if (s >= 0.14 && l >= 0.08 && l <= 0.92) colored++;
+
+        const key = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
+        let cell = cells.get(key);
+        if (!cell) {
+            cell = { r: 0, g: 0, b: 0, n: 0 };
+            cells.set(key, cell);
+        }
+        cell.r += r;
+        cell.g += g;
+        cell.b += b;
+        cell.n++;
+        total++;
+    }
+
+    if (total === 0 || cells.size === 0) return null;
+    const isMono = colored < total * 0.08;
+
+    const list = [];
+    for (const c of cells.values()) {
+        list.push({
+            rgb: [c.r / c.n, c.g / c.n, c.b / c.n],
+            n: c.n,
+            w: c.n / total
+        });
+    }
+    list.sort((a, b) => b.n - a.n);
+
+    const K = Math.min(7, list.length);
+    const centers = [list[0].rgb.slice()];
+    for (let k = 1; k < K; k++) {
+        let best = null;
+        let bestScore = -1;
+        for (const c of list) {
+            if (c.w < 0.004) continue;
+            let minD = Infinity;
+            for (const ct of centers) {
+                const d = perceptualDistSq(c.rgb, ct);
+                if (d < minD) minD = d;
+            }
+            const [, sat] = rgbToHsl(c.rgb);
+            const score = minD * Math.pow(c.w, 0.35) * (1 + (isMono ? 0 : sat * 0.9));
+            if (score > bestScore) {
+                bestScore = score;
+                best = c.rgb;
+            }
+        }
+        if (!best) break;
+        centers.push(best.slice());
+    }
+
+    let clusters = [];
+    for (let iter = 0; iter < 8; iter++) {
+        const acc = centers.map(() => ({ r: 0, g: 0, b: 0, n: 0 }));
+        for (const c of list) {
+            let bi = 0;
+            let bd = Infinity;
+            for (let i = 0; i < centers.length; i++) {
+                const d = perceptualDistSq(c.rgb, centers[i]);
+                if (d < bd) {
+                    bd = d;
+                    bi = i;
+                }
+            }
+            acc[bi].r += c.rgb[0] * c.n;
+            acc[bi].g += c.rgb[1] * c.n;
+            acc[bi].b += c.rgb[2] * c.n;
+            acc[bi].n += c.n;
+        }
+        for (let i = 0; i < centers.length; i++) {
+            if (acc[i].n > 0) {
+                centers[i] = [acc[i].r / acc[i].n, acc[i].g / acc[i].n, acc[i].b / acc[i].n];
+            }
+        }
+        clusters = acc.map((a, i) => ({
+            rgb: centers[i],
+            w: a.n / total,
+            luma: rgbLuma(centers[i]),
+            hsl: rgbToHsl(centers[i])
+        }));
+    }
+
+    let kept = clusters.filter((c) => {
+        if (c.w <= 0) return false;
+        const isAchromatic = c.hsl[1] < 0.16;
+        if (isMono) return c.w >= 0.04;
+        if (isAchromatic && c.luma > 0.72) return c.w >= 0.07;
+        if (isAchromatic) return c.w >= 0.05;
+        return c.w >= 0.02;
+    });
+    if (kept.length === 0) {
+        kept = clusters
+            .filter((c) => c.w > 0)
+            .sort((a, b) => b.w - a.w)
+            .slice(0, 2);
+    }
+    kept.sort((a, b) => a.luma - b.luma);
+
+    if (isMono) {
+        const minL = Math.min(0.08, kept[0].luma);
+        const maxL = Math.max(0.9, kept[kept.length - 1].luma);
+        const midL = (minL + maxL) * 0.48;
+        return {
+            mode: "mono",
+            stops: [
+                [minL * 255, minL * 255, minL * 255],
+                [midL * 255, midL * 255, midL * 255],
+                [maxL * 255, maxL * 255, maxL * 255]
+            ]
+        };
+    }
+
+    const merged = [];
+    for (const c of kept) {
+        const prev = merged[merged.length - 1];
+        if (prev && Math.abs(c.luma - prev.luma) < 0.065) {
+            const scorePrev = prev.w * (1 + prev.hsl[1] * 1.4);
+            const scoreCurr = c.w * (1 + c.hsl[1] * 1.4);
+            if (scoreCurr > scorePrev) merged[merged.length - 1] = c;
+        } else {
+            merged.push(c);
+        }
+    }
+
+    let stops = merged.slice(0, 5).map((c) => c.rgb.slice());
+    if (stops.length === 1) {
+        const [h, s, l] = rgbToHsl(stops[0]);
+        if (l >= 0.35) {
+            stops = [hslToRgb([h, Math.min(0.85, s * 0.9), Math.max(0.06, l * 0.2)]), stops[0]];
+        } else {
+            stops = [stops[0], hslToRgb([h, Math.min(0.95, Math.max(0.5, s)), 0.52])];
+        }
+    } else {
+        if (rgbLuma(stops[0]) > 0.3) {
+            const [h, s] = rgbToHsl(stops[0]);
+            stops.unshift(hslToRgb([h, Math.min(0.88, Math.max(0.45, s)), 0.14]));
+        }
+        const lastIdx = stops.length - 1;
+        if (rgbLuma(stops[lastIdx]) < 0.28) {
+            const [h, s] = rgbToHsl(stops[lastIdx]);
+            stops[lastIdx] = hslToRgb([h, s, 0.38]);
+        }
+    }
+
+    return {
+        mode: "palette",
+        stops
+    };
+}
+
+function sampleStopLut(stops, positions, steepFinalSegment) {
+    const LUT_SIZE = 9;
+    const lastIdx = stops.length - 1;
+    const out = [];
+    for (let i = 0; i < LUT_SIZE; i++) {
+        const t = i / (LUT_SIZE - 1);
+        if (t <= positions[0]) {
+            out.push(stops[0]);
+            continue;
+        }
+        if (t >= positions[lastIdx]) {
+            out.push(stops[lastIdx]);
+            continue;
+        }
+        let seg = 0;
+        for (let s = 0; s < lastIdx; s++) {
+            if (t >= positions[s] && t <= positions[s + 1]) {
+                seg = s;
+                break;
+            }
+        }
+        const span = Math.max(1e-5, positions[seg + 1] - positions[seg]);
+        let u = (t - positions[seg]) / span;
+        if (steepFinalSegment && seg === lastIdx - 1) {
+            u = smoothstep(smoothstep(u));
+        }
+        const a = stops[seg];
+        const b = stops[seg + 1];
+        out.push([
+            a[0] + (b[0] - a[0]) * u,
+            a[1] + (b[1] - a[1]) * u,
+            a[2] + (b[2] - a[2]) * u
+        ]);
+    }
+    return out;
+}
+
+/**
+ * Builds a 9-stop SVG `<feComponentTransfer>` LUT mapping artwork luminance
+ * directly onto the real extracted colors of the active album cover
+ * (with anti-pastel shaping for vivid color→white transitions).
+ * Falls back to a non-pastel hue ramp if `meta.artworkRamp` is unavailable.
+ */
+export function buildArtworkDuotoneTable(primaryHex, meta = null) {
+    const ramp = meta?.artworkRamp;
+    let mode;
+    let stops;
+    let positions;
+    let steepFinalSegment = false;
+
+    if (Array.isArray(ramp?.stops) && ramp.stops.length >= 2) {
+        mode = ramp.mode === "mono" ? "mono" : "palette";
+        stops = ramp.stops.map((c) => [c[0], c[1], c[2]]);
+        const M = stops.length;
+
+        if (M === 2) {
+            positions = [0, 0.85];
+        } else {
+            const lumas = stops.map(rgbLuma);
+            const minL = lumas[0];
+            const range = Math.max(0.05, lumas[M - 1] - minL);
+            positions = lumas.map((lv, i) => {
+                if (i === 0) return 0;
+                if (i === M - 1) return 0.94;
+                const relLuma = (lv - minL) / range;
+                const rankPos = i / (M - 1);
+                return 0.55 * relLuma + 0.45 * rankPos;
+            });
+            for (let i = 1; i < M - 1; i++) {
+                if (positions[i] <= positions[i - 1] + 0.02) {
+                    positions[i] = positions[i - 1] + 0.02;
+                }
+            }
+            if (positions[M - 2] >= 0.9) {
+                positions[M - 2] = 0.88;
+            }
+        }
+
+        if (mode === "palette" && M >= 2) {
+            const topStop = stops[M - 1];
+            const prevStop = stops[M - 2];
+            const topHsl = rgbToHsl(topStop);
+            const prevHsl = rgbToHsl(prevStop);
+            if (topHsl[1] < 0.16 && rgbLuma(topStop) > 0.8 && prevHsl[1] >= 0.35) {
+                positions[M - 2] = Math.min(0.88, Math.max(positions[M - 2], 0.58));
+                positions[M - 1] = 0.94;
+                steepFinalSegment = true;
+            }
+        }
+    } else {
+        const safeHex = isValidHex(primaryHex) ? primaryHex.trim().toLowerCase() : DEFAULT_ACCENT;
+        const [h, s, l] = rgbToHsl(hexToRgb(safeHex));
+        const effectiveLuma =
+            typeof meta?.avgLuma === "number" && Number.isFinite(meta.avgLuma) ? meta.avgLuma : l;
+
+        if (meta?.isMonochrome === true || s < 0.14) {
+            mode = "mono";
+            stops = [
+                [8, 8, 10],
+                [122, 122, 130],
+                [245, 245, 247]
+            ];
+            positions = [0, 0.5, 1];
+        } else if (effectiveLuma < 0.45) {
+            mode = "dark-duotone";
+            stops = [
+                hslToRgb([h, Math.min(0.45, s * 0.55), 0.035]),
+                hslToRgb([h, Math.min(0.92, Math.max(0.65, s)), 0.28]),
+                hslToRgb([h, Math.min(0.95, Math.max(0.72, s)), Math.min(0.54, Math.max(0.42, l))])
+            ];
+            positions = [0, 0.48, 0.88];
+        } else {
+            mode = "light-duotone";
+            stops = [
+                hslToRgb([h, Math.min(0.85, Math.max(0.55, s * 0.9)), 0.14]),
+                hslToRgb([h, Math.min(0.96, Math.max(0.68, s)), 0.48]),
+                hslToRgb([h, Math.min(0.1, s * 0.15), 0.97])
+            ];
+            positions = [0, 0.58, 0.94];
+            steepFinalSegment = true;
+        }
+    }
+
+    const lut = sampleStopLut(stops, positions, steepFinalSegment);
+    const norm = (v) => Math.min(1, Math.max(0, (Number(v) || 0) / 255)).toFixed(4);
+    const makeTable = (idx) => lut.map((c) => norm(c[idx])).join(" ");
+    const stopsHex = stops.map(rgbToHex);
+
+    return {
+        mode,
+        stopsHex,
+        shadowHex: stopsHex[0],
+        midtoneHex: stopsHex[Math.floor(stopsHex.length / 2)],
+        highlightHex: stopsHex[stopsHex.length - 1],
+        rTable: makeTable(0),
+        gTable: makeTable(1),
+        bTable: makeTable(2)
     };
 }
 

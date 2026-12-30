@@ -4,6 +4,7 @@ import {
     DEFAULT_SETTINGS,
     PRESETS,
     SETTINGS_STORAGE_KEY,
+    SURFACE_STYLES,
     applySettingsToDom,
     createSettingsStore,
     detectActivePreset,
@@ -160,16 +161,15 @@ test("v2.0 settings fields clamp and project to DOM correctly", () => {
 });
 
 test("presets match cleanly and export/import round-trips safely", () => {
-    assert.equal(PRESETS.length, 7);
+    assert.equal(PRESETS.length, 9);
     assert.equal(detectActivePreset(DEFAULT_SETTINGS), "spatial");
     const cinema = PRESETS.find((p) => p.id === "cinema");
     assert.equal(detectActivePreset({ ...DEFAULT_SETTINGS, ...cinema.settings }), "cinema");
-    const eco = PRESETS.find((p) => p.id === "eco");
-    assert.ok(eco);
-    assert.equal(detectActivePreset({ ...DEFAULT_SETTINGS, ...eco.settings }), "eco");
-    const overdrive = PRESETS.find((p) => p.id === "overdrive");
-    assert.ok(overdrive);
-    assert.equal(detectActivePreset({ ...DEFAULT_SETTINGS, ...overdrive.settings }), "overdrive");
+    for (const id of ["noir", "air", "obsidian", "overdrive"]) {
+        const preset = PRESETS.find((p) => p.id === id);
+        assert.ok(preset, `missing preset ${id}`);
+        assert.equal(detectActivePreset({ ...DEFAULT_SETTINGS, ...preset.settings }), id);
+    }
     assert.equal(detectActivePreset({ ...DEFAULT_SETTINGS, brightness: 0.77 }), null);
 
     const exported = exportSettingsJson({ ...DEFAULT_SETTINGS, ...cinema.settings, language: "pl" });
@@ -191,39 +191,35 @@ test("presets match cleanly and export/import round-trips safely", () => {
     assert.equal(parseSettingsImport('{"foo":"bar"}').ok, false);
 });
 
-test("v2.1 Eco Mode and GPU preference sanitize and project cleanly", () => {
-    assert.equal(DEFAULT_SETTINGS.ecoMode, false);
+test("v2.1 GPU preference sanitizes cleanly and strips removed ecoMode/sdEco flags", () => {
+    assert.equal("ecoMode" in DEFAULT_SETTINGS, false);
     assert.equal(DEFAULT_SETTINGS.gpuPreference, "default");
 
     const clean = sanitizeSettings({ ecoMode: true, gpuPreference: "low-power" });
-    assert.equal(clean.ecoMode, true);
+    assert.equal("ecoMode" in clean, false);
     assert.equal(clean.gpuPreference, "low-power");
 
-    const invalid = sanitizeSettings({ ecoMode: "yes", gpuPreference: "potato" });
-    assert.equal(invalid.ecoMode, false);
+    const invalid = sanitizeSettings({ gpuPreference: "potato" });
     assert.equal(invalid.gpuPreference, "default");
 
     const vars = new Map();
     const fakeRoot = {
-        dataset: {},
+        dataset: { sdEco: "1" },
         style: {
             getPropertyValue: (k) => vars.get(k) ?? "",
             setProperty: (k, v) => vars.set(k, v)
         }
     };
-    applySettingsToDom({ ...DEFAULT_SETTINGS, bgMode: "dynamic", ecoMode: true, filmGrain: true, reactiveUiGlow: true, npvCanvasStyle: true, enhancedPlayerBar: true }, fakeRoot);
-    assert.equal(fakeRoot.dataset.sdEco, "1");
-    assert.equal(fakeRoot.dataset.sdBgMode, "off");
-    assert.equal(fakeRoot.dataset.sdGrain, "0");
-    assert.equal(fakeRoot.dataset.sdReactiveGlow, "0");
-    assert.equal(fakeRoot.dataset.sdNpvCanvas, "0");
-    assert.equal(fakeRoot.dataset.sdPlayerEnhanced, "0");
-
-    applySettingsToDom({ ...DEFAULT_SETTINGS, bgMode: "color", ecoMode: true }, fakeRoot);
-    assert.equal(fakeRoot.dataset.sdBgMode, "off");
+    applySettingsToDom({ ...DEFAULT_SETTINGS, bgMode: "dynamic", filmGrain: true, reactiveUiGlow: true, npvCanvasStyle: true, enhancedPlayerBar: true }, fakeRoot);
+    assert.equal("sdEco" in fakeRoot.dataset, false);
+    assert.equal(fakeRoot.dataset.sdBgMode, "dynamic");
+    assert.equal(fakeRoot.dataset.sdGrain, "1");
+    assert.equal(fakeRoot.dataset.sdReactiveGlow, "1");
+    assert.equal(fakeRoot.dataset.sdNpvCanvas, "1");
+    assert.equal(fakeRoot.dataset.sdPlayerEnhanced, "1");
 });
 
-test("v2.2 Overdrive Mode and High-FPS caps sanitize, enforce mutual exclusivity, and project to DOM", () => {
+test("v2.2 Overdrive Mode and High-FPS caps sanitize and project to DOM", () => {
     assert.equal(DEFAULT_SETTINGS.overdriveMode, false);
     assert.equal(sanitizeSettings({ fpsCap: 120 }).fpsCap, 120);
     assert.equal(sanitizeSettings({ fpsCap: 144 }).fpsCap, 144);
@@ -231,22 +227,11 @@ test("v2.2 Overdrive Mode and High-FPS caps sanitize, enforce mutual exclusivity
     assert.equal(sanitizeSettings({ fpsCap: 999 }).fpsCap, DEFAULT_SETTINGS.fpsCap);
     assert.equal(sanitizeSettings({ fpsCap: null }).fpsCap, DEFAULT_SETTINGS.fpsCap);
 
-    // sanitizeSettings enforces ecoMode winning if both flags are true in raw config
-    const conflict = sanitizeSettings({ ecoMode: true, overdriveMode: true });
-    assert.equal(conflict.ecoMode, true);
-    assert.equal(conflict.overdriveMode, false);
-
-    // Store toggle enforces mutual exclusivity interactively
     const storage = createMemoryStorage();
     const store = createSettingsStore(storage);
-    store.update({ ecoMode: true });
-    assert.equal(store.get().ecoMode, true);
-    assert.equal(store.get().overdriveMode, false);
     store.update({ overdriveMode: true });
     assert.equal(store.get().overdriveMode, true);
-    assert.equal(store.get().ecoMode, false);
-    store.update({ ecoMode: true });
-    assert.equal(store.get().ecoMode, true);
+    store.update({ overdriveMode: false });
     assert.equal(store.get().overdriveMode, false);
 
     const vars = new Map();
@@ -257,8 +242,76 @@ test("v2.2 Overdrive Mode and High-FPS caps sanitize, enforce mutual exclusivity
             setProperty: (k, v) => vars.set(k, v)
         }
     };
-    applySettingsToDom({ ...DEFAULT_SETTINGS, overdriveMode: true, ecoMode: false }, fakeRoot);
+    applySettingsToDom({ ...DEFAULT_SETTINGS, overdriveMode: true }, fakeRoot);
     assert.equal(fakeRoot.dataset.sdOverdrive, "1");
-    applySettingsToDom({ ...DEFAULT_SETTINGS, overdriveMode: true, ecoMode: true }, fakeRoot);
+    applySettingsToDom({ ...DEFAULT_SETTINGS, overdriveMode: false }, fakeRoot);
     assert.equal(fakeRoot.dataset.sdOverdrive, "0");
+});
+
+test("surfaceStyle validates all 5 styles, projects to dataset.sdSurface, and round-trips in JSON", () => {
+    assert.deepEqual(SURFACE_STYLES, ["glass", "dimmed", "matte", "borderless", "amoled"]);
+    assert.equal(DEFAULT_SETTINGS.surfaceStyle, "glass");
+
+    for (const style of SURFACE_STYLES) {
+        assert.equal(sanitizeSettings({ surfaceStyle: style }).surfaceStyle, style);
+    }
+    assert.equal(sanitizeSettings({ surfaceStyle: "neon-slop" }).surfaceStyle, "glass");
+
+    const vars = new Map();
+    const fakeRoot = {
+        dataset: {},
+        style: {
+            getPropertyValue: (k) => vars.get(k) ?? "",
+            setProperty: (k, v) => vars.set(k, v)
+        }
+    };
+    applySettingsToDom({ ...DEFAULT_SETTINGS, surfaceStyle: "dimmed" }, fakeRoot);
+    assert.equal(fakeRoot.dataset.sdSurface, "dimmed");
+    applySettingsToDom({ ...DEFAULT_SETTINGS, surfaceStyle: "amoled" }, fakeRoot);
+    assert.equal(fakeRoot.dataset.sdSurface, "amoled");
+
+    const exported = exportSettingsJson({ ...DEFAULT_SETTINGS, surfaceStyle: "borderless" });
+    const parsed = parseSettingsImport(exported);
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.settings.surfaceStyle, "borderless");
+});
+
+test("artworkTint defaults false, sanitizes booleans, projects sdArtworkTint, and round-trips in JSON", () => {
+    assert.equal(DEFAULT_SETTINGS.artworkTint, false);
+    assert.equal(sanitizeSettings({ artworkTint: true }).artworkTint, true);
+    assert.equal(sanitizeSettings({ artworkTint: "yes" }).artworkTint, false);
+
+    const vars = new Map();
+    const fakeRoot = {
+        dataset: {},
+        style: {
+            getPropertyValue: (k) => vars.get(k) ?? "",
+            setProperty: (k, v) => vars.set(k, v)
+        }
+    };
+    applySettingsToDom({ ...DEFAULT_SETTINGS, artworkTint: true }, fakeRoot);
+    assert.equal(fakeRoot.dataset.sdArtworkTint, "1");
+    applySettingsToDom({ ...DEFAULT_SETTINGS, artworkTint: false }, fakeRoot);
+    assert.equal(fakeRoot.dataset.sdArtworkTint, "0");
+
+    const exported = exportSettingsJson({ ...DEFAULT_SETTINGS, artworkTint: true });
+    const parsed = parseSettingsImport(exported);
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.settings.artworkTint, true);
+
+    const storage = createMemoryStorage();
+    const store = createSettingsStore(storage);
+    store.update({
+        bgMode: "color",
+        surfaceStyle: "amoled",
+        artworkTint: true,
+        overdriveMode: true,
+        gpuPreference: "high-performance"
+    });
+    const reset = store.reset();
+    assert.equal(reset.bgMode, "dynamic");
+    assert.equal(reset.surfaceStyle, "glass");
+    assert.equal(reset.artworkTint, false);
+    assert.equal(reset.overdriveMode, false);
+    assert.equal(reset.gpuPreference, "default");
 });
